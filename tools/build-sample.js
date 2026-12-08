@@ -9,7 +9,7 @@ const load=n=>({name:n+'.pdf', pages:fs.readFileSync(txt(n),'utf8').split(/\n===
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const one=list=>{ const hs=list.map(n=>sha(fs.readFileSync(path.join(root,'samples',n+'.pdf'))).slice(0,32)); return hs.length===1?hs[0]:sha(hs.join('|')).slice(0,32); };
 const res=P.run(SPEC.map(load), DESC.map(load));
-const slim=r=>r&&{kind:r.kind, file:r.file, page:r.page, printed:r.printed, name:r.name, dept:r.dept, policy:r.policy, unit:r.unit, mok:r.mok,
+const slim=r=>r&&{kind:r.kind, file:r.file, page:r.page, printed:r.printed, printedEnd:r.printedEnd, name:r.name, dept:r.dept, policy:r.policy, unit:r.unit, mok:r.mok,
   specPage:r.specPage, joseo:r.joseo||undefined, amount:r.amount, lines:r.lines, linePages:r.linePages};
 const items=res.items.map(it=>{ const skip=it.status==='skip';
   const o={idx:it.idx, name:it.name, code:it.code, dept:it.dept, policy:it.policy, status:it.status, note:it.note||'', key:it.key,

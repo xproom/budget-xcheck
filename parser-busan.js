@@ -79,12 +79,15 @@
   function parseSpec(files){
     const recs=[], pagesSeen=new Set(), joseo=new Map();
     files.forEach((f,fi)=>{
-      let ctx={seb:'',code:'',policy:'',unit:''}, cur=null, pending=null, lv2=null;
+      let ctx={seb:'',code:'',policy:'',unit:''}, cur=null, pending=null, lv2=null, lastPP=null;
       f.pages.forEach((lines,pi)=>{
         const nonEmpty = lines.map((l,i)=>[l.trim(),i]).filter(x=>x[0]);
         const lastL = nonEmpty[nonEmpty.length-1];
         const pp = lastL && /^\d{1,4}$/.test(lastL[0]) ? +lastL[0] : null;
         if(pp) pagesSeen.add(pp);
+        // 부서별 발췌본처럼 쪽이 건너뛰면, 새 쪽의 이어지는 줄은 앞 사업이 아니라 빠진 다른 사업의 것이다
+        if(pp && lastPP && pp>lastPP+1){ cur=null; pending=null; lv2=null; }
+        if(pp) lastPP=pp;
         if(pp && nonEmpty.slice(0,3).some(x=>/계속비\s*사업\s*조서/.test(x[0]))) joseo.set(pp,{file:fi, fileName:f.name, page:pi+1, printed:pp, lines:nonEmpty.map(x=>x[0])});
         lines.forEach((raw,li)=>{
           const t=raw.trim(); if(!t) return;
@@ -258,7 +261,9 @@
       return fin(it);
     }
     /* 한 사업을 여러 부서가 나눠 가진 경우: 설명서 부서의 몫만 비교 */
-    const segIdx = s.segs.length>1 ? s.segs.findIndex(g=>sameDept(g.dept,d.dept)) : -1;
+    // 부서 몫이 여럿이거나, 발췌본이라 몫 합계가 사업 총액과 다르면 이 부서 몫과 비교
+    const segPart = s.segs.length>1 || (s.segs.length===1 && Math.abs(s.segs[0].amount-s.a[0])>1);
+    const segIdx = segPart ? s.segs.findIndex(g=>sameDept(g.dept,d.dept)) : -1;
     const inSeg = x => segIdx<0 || x.seg===segIdx;
     if(segIdx>=0) it.segNote=`명세서 사업(${fk(s.a[0])}) 중 ${deptShort(s.segs[segIdx].dept)} 몫 ${fk(s.segs[segIdx].amount)}과 비교`;
     if(d.seb && s.seb && !d.seb.split(/[,，]/).some(x=>normB(x)===normB(s.seb))){

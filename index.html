@@ -10,7 +10,7 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="config.js?v=20261208"></script>
-<script src="parser-busan.js?v=20261208c"></script>
+<script src="parser-busan.js?v=20261208f"></script>
 <style>
 :root{
   --navy-950:#071430; --navy-900:#0b1d3f; --navy-800:#12295a; --navy-700:#1b3a7a;
@@ -139,6 +139,7 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .grid .mono{font-variant-numeric:tabular-nums}
 .grid .reason{color:var(--text-2);max-width:280px}
 .grid .val{max-width:210px;color:var(--text-2)}
+.pgref{display:inline-block;margin-top:5px;font-family:inherit;font-size:11px;font-weight:600;color:#3b5bdb;background:#eef2ff;border-radius:5px;padding:1px 7px;white-space:nowrap}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .b-severe{background:var(--bad-bg);color:var(--bad-ink)} .b-warn{background:var(--warn-bg);color:var(--warn-ink)} .b-ok{background:var(--ok-bg);color:var(--ok-ink)} .b-skip{background:#eef1f6;color:#64748b}
@@ -911,7 +912,7 @@ function applyResult(items, meta){
 }
 /* 샘플: samples/의 실제 원문 PDF 4개를 미리 검증해 둔 결과(sample-result.json)를 바로 띄움.
    원문 PDF는 모달에서 'PDF 원본 페이지 보기'를 누를 때만 내려받는다. 불러오지 못하면 내장 가상 데이터로 대신함 */
-const SAMPLE_VER='20261208d';
+const SAMPLE_VER='20261208f';
 async function loadSample(){
   try{
     const r=await fetch('samples/sample-result.json?v='+SAMPLE_VER); if(!r.ok) throw new Error(r.status);
@@ -1019,8 +1020,8 @@ function renderTable(){
       <td>${esc(it.dept)}</td>
       <td class="nm"><b>${esc(it.name)}</b><small>${esc(it.code||'')} · ${esc(it.policy)}</small></td>
       <td>${is?`<span class="type"><i style="background:${TYPES[is.type].color}"></i>${TYPES[is.type].label}</span><div style="font-size:11.5px;color:var(--muted)">${esc(is.title)}</div>`:'<span style="color:var(--muted)">—</span>'}</td>
-      <td class="val mono">${is?esc(is.specText):esc(it.spec&&it.spec.amount?'예산액 '+fmtK(it.spec.amount.won):'')}</td>
-      <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?(S.meta.busan?'예산안 ':'총사업비 ')+fmtK(it.desc.amount.won):'')}</td>
+      <td class="val mono">${is?esc(is.specText):esc(it.spec&&it.spec.amount?'예산액 '+fmtK(it.spec.amount.won):'')}${pgRef('명세서',it.spec, sev==='skip'&&it.desc&&it.desc.specPage?it.desc.specPage+'쪽 (미포함)':'')}</td>
+      <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?(S.meta.busan?'예산안 ':'총사업비 ')+fmtK(it.desc.amount.won):'')}${pgRef('설명서',it.desc)}</td>
       <td class="reason">${is?esc(is.reason):sev==='skip'?'<span style="color:var(--muted)">비교하지 않음</span>':'<span style="color:var(--ok-ink)">두 문서 기재 내용 일치</span>'}${it.note?'<span class="note">'+esc(it.note)+'</span>':''}</td>
       <td>${is?`<select class="act-sel s-${a.status}" data-id="${esc(is.id)}">${ACTIONS.map(x=>`<option value="${x.v}" ${a.status===x.v?'selected':''}>${x.label}</option>`).join('')}</select>${a.memo?'<span class="memo-dot" title="'+esc(a.memo)+'">✎</span>':''}`:''}</td>
     </tr>`; }).join('');
@@ -1216,6 +1217,11 @@ async function runFromFiles(specFiles, descFiles){
   finally{ loading(false); }
 }
 /* 쪽 표시: 부산 양식은 인쇄된 쪽 번호, 그 외는 PDF 쪽 */
+/* 표의 기재 내용 칸 아래에 붙는 쪽 표시 (명세서는 사업이 여러 쪽에 걸치면 범위로) */
+function pgRef(doc, rec, alt){
+  let t=alt||''; if(!t && rec){ t=pgLabel(rec); if(rec.printed!=null && rec.printedEnd!=null && rec.printedEnd>rec.printed) t=`${rec.printed}~${rec.printedEnd}쪽`; }
+  return t ? `<br><span class="pgref" title="${doc} 인쇄 쪽 번호">${doc} ${esc(t)}</span>` : '';
+}
 function pgLabel(rec){ if(!rec) return ''; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
 $('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
 /* 샘플 원문 PDF 4개로 바로 검증 */
