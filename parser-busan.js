@@ -40,10 +40,15 @@
     const n = nm ? (nm[1]||nm[2]||nm[3]) : '';
     return {year:y, supp, round:n, label: y ? `${y}년도 ${supp?(n?`제${n}회 `:'')+'추경예산':'본예산'}` : ''};
   }
+  /* 파일 한 개가 사업명세서('spec')인지 주요사업설명서('desc')인지 — 어느 칸에 올렸든 내용으로 판별 */
+  function sniff(file){
+    const t=file.pages.flat().join('\n');
+    const sp=(t.match(/\d{2}\s*-\s*\d{2}\s*-\s*\d{2}\s+세부사업\s+\S/g)||[]).length;
+    const de=(t.match(/주요\s*(?:경상|투자)\s*사업\s*설명서/g)||[]).length;
+    return sp||de ? (de>sp?'desc':'spec') : null;
+  }
   function detect(specFiles, descFiles){
-    const st = specFiles.map(f=>f.pages.flat().join('\n')).join('\n');
-    const dt = descFiles.map(f=>f.pages.flat().join('\n')).join('\n');
-    return /\d{2}\s*-\s*\d{2}\s*-\s*\d{2}\s+세부사업\s+\S/.test(st) && /주요\s*(경상|투자)\s*사업\s*설명서/.test(dt);
+    return specFiles.length>0 && descFiles.length>0 && specFiles.every(f=>sniff(f)==='spec') && descFiles.every(f=>sniff(f)==='desc');
   }
 
   /* ---------- 명세서 ---------- */
@@ -279,6 +284,9 @@
         reason:`설명서에 적힌 쪽(${d.specPage}쪽)과 명세서의 실제 위치(${s.printed}쪽)가 다릅니다`, marks:{spec:[{line:0}], desc:[{line:d.f.name,term:String(d.specPage)}]}});
     }
     /* 1)·2) 예산액 */
+    if(!d.amount) add('AMOUNT','warn',{title:'설명서 예산안 금액 미확인', specText:`예산액 ${fk(s.a[0])}`, descText:'(예산안 줄 없음)',
+      reason:'설명서에서 ‘○ 예 산 안: …천원’ 줄을 찾지 못해 금액을 대조하지 못했습니다 (학교별 표 형식 등) — 직접 확인 필요',
+      marks:{spec:[{line:0,term:s.raws[0]}], desc:[{line:d.f.name||0}]}});
     if(d.amount){
       const A=segIdx>=0 ? s.segs[segIdx].amount : s.a[0], D=d.amount.k, group=bySpec.get(s)||[it];
       const groupSum=group.reduce((a,g)=>a+(g.desc.amount?g.desc.amount.k:0),0);
@@ -335,6 +343,6 @@
   }
   function fin(it){ if(it.status==='skip') return it; it.status = it.issues.some(i=>i.sev==='severe')?'severe' : it.issues.length?'warn':'ok'; return it; }
 
-  const api={detect, run, docInfo, parseSpec, parseDesc, normB, simB};
+  const api={detect, sniff, run, docInfo, parseSpec, parseDesc, normB, simB};
   if(typeof module!=='undefined' && module.exports) module.exports=api; else root.BusanParser=api;
 })(typeof window!=='undefined'?window:globalThis);
