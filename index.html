@@ -166,6 +166,22 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .rule b{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);margin-bottom:4px}
 .rule b i{width:9px;height:9px;border-radius:3px}
 
+/* ---------- 접근 제한 (등록 담당자만) ---------- */
+body.locked > :not(#gate){display:none !important}
+.gate{display:none;position:fixed;inset:0;z-index:100;background:radial-gradient(1200px 600px at 20% -10%,#1b3a7a,transparent),var(--navy-950);place-items:center;padding:20px}
+body.locked .gate{display:grid}
+.gate-card{background:#fff;border-radius:18px;width:min(400px,100%);padding:28px 26px;box-shadow:0 30px 80px rgba(0,0,0,.4)}
+.gate-card .gl{display:flex;gap:12px;align-items:center;margin-bottom:18px}
+.gate-card .gl .logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#3b82f6,#60a5fa);display:grid;place-items:center;flex:none}
+.gate-card h2{margin:0;font-size:17px} .gate-card .gl p{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+.gate-card label{display:block;font-size:12.5px;font-weight:600}
+.gate-card input{display:block;width:100%;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.gate-card input:focus{outline:none;border-color:var(--blue-500);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+.gate-card .msg{font-size:13px;color:var(--text-2);line-height:1.6;margin:0 0 14px}
+.gate-card .err{color:var(--bad-ink);font-size:12.5px;min-height:18px;margin-bottom:8px}
+.gate-card .btn{width:100%;justify-content:center}
+.gate-card [hidden]{display:none !important}
+
 /* ---------- Admin ---------- */
 .adm-b{overflow:auto;padding:14px 20px 20px}
 .adm-note{font-size:12.5px;color:var(--text-2);background:#f6f8fc;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.6}
@@ -303,7 +319,20 @@ body.docmode{background:#d9dee7}
 }
 </style>
 </head>
-<body>
+<body class="locked">
+<!-- 접근 제한: 관리자가 등록한 담당자만 대시보드를 볼 수 있음 -->
+<div class="gate" id="gate"><div class="gate-card">
+  <div class="gl"><div class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+    <div><h2>예산안 교차검증 대시보드</h2><p>등록된 담당자만 이용할 수 있습니다</p></div></div>
+  <p class="msg" id="gMsg">확인 중…</p>
+  <form id="gForm" hidden>
+    <label>이메일<input id="gEmail" type="email" autocomplete="username" required></label>
+    <label>비밀번호<input id="gPw" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="gErr"></div>
+    <button type="submit" class="btn btn-primary" id="gSubmit">로그인</button>
+  </form>
+  <button type="button" class="btn btn-line" id="gOut" hidden>다른 계정으로 로그인</button>
+</div></div>
 
 <header class="hero">
   <div class="wrap">
@@ -346,7 +375,7 @@ body.docmode{background:#d9dee7}
       <span class="dataset"><span class="dot"></span><span id="datasetLabel">샘플 데이터</span></span>
       <span class="dataset docwarn" id="docWarn" hidden><span class="dot"></span><span></span></span>
       <span class="dataset" id="syncMode" title=""><span class="dot" style="background:#94a3b8;box-shadow:none"></span><span>로컬 모드</span></span>
-      <span>샘플 원문(2027년도 본예산안): 사업명세서 <a href="samples/2027_사업명세서_2-1.pdf" target="_blank">2-1</a> · <a href="samples/2027_사업명세서_2-2.pdf" target="_blank">2-2</a> / 주요사업설명서 <a href="samples/2027_주요사업설명서_2-1.pdf" target="_blank">2-1</a> · <a href="samples/2027_주요사업설명서_2-2.pdf" target="_blank">2-2</a> — <a href="#" id="runSamplePdf">이 4개 파일로 바로 검증</a></span>
+      <span id="sampleLinks">샘플 원문(2027년도 본예산안): 사업명세서 <a data-k="spec" data-i="0" target="_blank" rel="noopener">2-1</a> · <a data-k="spec" data-i="1" target="_blank" rel="noopener">2-2</a> / 주요사업설명서 <a data-k="desc" data-i="0" target="_blank" rel="noopener">2-1</a> · <a data-k="desc" data-i="1" target="_blank" rel="noopener">2-2</a> — <a href="#" id="runSamplePdf">이 4개 파일로 바로 검증</a></span>
     </div>
   </div>
 </header>
@@ -394,7 +423,7 @@ body.docmode{background:#d9dee7}
     <div class="card rule"><b><i style="background:var(--t-text)"></i>사업내용·목 불일치</b>사업명 오탈자, 세부사업 코드, 편성목(운영비·시설비 등)이 두 문서 간 다른지 확인합니다.</div>
   </div>
 </main>
-<footer>검증 결과와 조치 메모는 이 브라우저에만 저장됩니다 · 업로드한 PDF는 외부로 전송되지 않고 브라우저 안에서만 처리됩니다</footer>
+<footer>업로드한 PDF 파일은 외부로 전송되지 않고 브라우저 안에서만 처리됩니다 · 검증 결과 요약(오류 항목·해당 문구)과 조치 메모는 등록 담당자끼리 공유되도록 저장됩니다</footer>
 
 <!-- Drill-down modal -->
 <div class="modal" id="modal">
@@ -437,7 +466,7 @@ body.docmode{background:#d9dee7}
   <div class="sheet" style="width:min(1080px,100%)">
     <div class="sheet-h">
       <div class="tt"><h3>관리자 모드</h3><div class="meta">담당자 등록·역할 변경·해제, 검증 이력 확인</div></div>
-      <div class="tabs" id="admTabs"><button class="tab on" data-t="users">담당자 관리</button><button class="tab" data-t="runs">검증 이력</button></div>
+      <div class="tabs" id="admTabs"><button class="tab on" data-t="users">담당자 관리</button><button class="tab" data-t="runs">검증 이력</button><button class="tab" data-t="samples">샘플 원문</button></div>
       <button class="icon-btn" id="admReload" title="새로 고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
       <button class="icon-btn" id="admClose" title="닫기 (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
@@ -888,6 +917,7 @@ function onRemoteAct(id, mine){
   } else { renderTabs(); renderTable(); }
 }
 function renderAuth(){
+  renderGate();
   const btn=$('#btnAuth'), mode=$('#syncMode');
   btn.style.display = Store.configured ? '' : 'none';
   $('#btnAdmin').style.display = isAdmin() ? '' : 'none';
@@ -903,7 +933,7 @@ function renderAuth(){
   mode.innerHTML=`<span class="dot" style="background:${color};box-shadow:0 0 0 3px ${color}40"></span><span>${txt}</span>`;
 }
 $('#btnAuth').onclick=async()=>{
-  if(Store.user){ await Store.sb.auth.signOut(); toast('로그아웃했습니다.'); return; }
+  if(Store.user){ await Store.sb.auth.signOut(); location.reload(); return; }
   $('#lgErr').textContent=''; $('#loginModal').classList.add('on'); setTimeout(()=>$('#lgEmail').focus(),50);
 };
 $('#lgCancel').onclick=()=>$('#loginModal').classList.remove('on');
@@ -925,6 +955,8 @@ async function admLoad(){
   try{
     if(ADM.tab==='users'){
       const {data,error}=await Store.sb.rpc('admin_list_users'); if(error) throw error; ADM.users=data||[];
+    } else if(ADM.tab==='samples'){
+      const {data,error}=await Store.sb.storage.from(SAMPLE_BUCKET).list('', {limit:100}); if(error) throw error; ADM.objs=data||[];
     } else {
       const {data,error}=await Store.sb.from('runs').select('dataset_hash,label,spec_name,desc_name,item_count,issue_count,severe_count,updated_at').order('updated_at',{ascending:false}).limit(100);
       if(error) throw error; ADM.runs=data||[];
@@ -938,6 +970,19 @@ function admRender(){
   const box=$('#admBody');
   if(ADM.busy){ box.innerHTML='<div class="adm-note">불러오는 중…</div>'; return; }
   if(ADM.err){ box.innerHTML=`<div class="adm-note" style="color:var(--bad-ink)">불러오지 못했습니다: ${esc(ADM.err)}</div>`; return; }
+  if(ADM.tab==='samples'){
+    const want=[SAMPLE_OBJ.result, ...SAMPLE_OBJ.spec, ...SAMPLE_OBJ.desc], have=Object.fromEntries((ADM.objs||[]).map(o=>[o.name,o]));
+    const label={[SAMPLE_OBJ.result]:'미리 계산한 검증 결과 (tools/build-sample.js로 생성)', 'spec_2-1.pdf':'사업명세서 2-1', 'spec_2-2.pdf':'사업명세서 2-2', 'desc_2-1.pdf':'주요사업설명서 2-1', 'desc_2-2.pdf':'주요사업설명서 2-2'};
+    const miss=want.filter(n=>!have[n]).length;
+    box.innerHTML=`<div class="adm-note">샘플 원문은 공개 사이트가 아니라 <b>Supabase 비공개 저장소</b>에 두고, 등록 담당자에게만 6시간짜리 임시 주소로 내려줍니다.
+      파일을 한꺼번에 골라 <b>올리기</b>를 누르면 이름(명세서/설명서, 2-1/2-2, .json)을 보고 알맞은 자리에 덮어씁니다.${miss?` &nbsp;<span class="badge b-warn">빠진 파일 ${miss}개</span>`:' &nbsp;<span class="badge b-ok">5개 모두 있음</span>'}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><input type="file" id="admSmpFiles" multiple accept=".pdf,.json" style="width:auto;flex:1;min-width:240px"><button class="btn btn-primary btn-sm" id="admSmpUp">올리기</button><span class="sub" id="admSmpMsg" style="margin:0"></span></div>
+    <table class="grid"><thead><tr><th>저장소 파일</th><th>내용</th><th style="text-align:right">크기</th><th>올린 때</th></tr></thead><tbody>${
+      want.map(n=>{ const o=have[n], sz=o&&o.metadata&&o.metadata.size; return `<tr><td class="em">${esc(n)}</td><td>${esc(label[n]||'')}</td><td style="text-align:right">${o?(sz?(sz/1048576).toFixed(1)+'MB':'-'):'<span class="badge b-warn">없음</span>'}</td><td>${o?fmtDT(o.updated_at||o.created_at):'-'}</td></tr>`; }).join('')
+    }</tbody></table>`;
+    $('#admSmpUp').onclick=admUploadSamples;
+    return;
+  }
   if(ADM.tab==='runs'){
     box.innerHTML = ADM.runs.length ? `<table class="grid"><thead><tr><th>검증일시</th><th>대상</th><th>올린 파일</th><th style="text-align:right">비교 사업</th><th style="text-align:right">오류</th><th style="text-align:right">심각</th></tr></thead><tbody>${
       ADM.runs.map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.updated_at)}</td><td>${esc(r.label||'-')}</td><td><div class="sub" style="margin:0">명세서: ${esc(r.spec_name||'-')}</div><div class="sub">설명서: ${esc(r.desc_name||'-')}</div></td><td style="text-align:right">${fmt(r.item_count)}</td><td style="text-align:right">${fmt(r.issue_count)}</td><td style="text-align:right;color:${r.severe_count?'var(--bad-ink)':'inherit'};font-weight:${r.severe_count?700:400}">${fmt(r.severe_count)}</td></tr>`).join('')
@@ -956,6 +1001,30 @@ function admRender(){
         <td><select class="a-role" ${me?'disabled title="자기 자신의 관리자 권한은 바꿀 수 없습니다"':''}><option value="member" ${u.role!=='admin'?'selected':''}>담당자</option><option value="admin" ${u.role==='admin'?'selected':''}>관리자</option></select></td>
         <td><div class="acts"><button class="btn btn-primary btn-sm a-save">${reg?'저장':'등록'}</button>${reg&&!me?`<button class="btn btn-danger btn-sm a-del">${ADM.armed===u.user_id?'정말 해제?':'해제'}</button>`:''}</div></td></tr>`; }).join('')
   }</tbody></table>`;
+}
+/* 파일 이름으로 샘플 저장소 자리를 정함: .json → 결과, 명세서/spec·설명서/desc + 2-1/2-2 → 원문 */
+function sampleTarget(name){
+  const n=name.normalize('NFC');
+  if(/.json$/i.test(n)) return SAMPLE_OBJ.result;
+  const part=/2s*-s*2/.test(n)?1:/2s*-s*1/.test(n)?0:-1; if(part<0) return null;
+  if(/설명서|desc/i.test(n)) return SAMPLE_OBJ.desc[part];
+  if(/명세서|spec/i.test(n)) return SAMPLE_OBJ.spec[part];
+  return null;
+}
+async function admUploadSamples(){
+  const fl=[...($('#admSmpFiles').files||[])], msg=$('#admSmpMsg');
+  if(!fl.length){ toast('올릴 파일을 고르세요.'); return; }
+  const plan=fl.map(f=>({f, to:sampleTarget(f.name)})), bad=plan.filter(p=>!p.to);
+  if(bad.length){ toast('자리를 알 수 없는 파일: '+bad.map(p=>p.f.name).join(', ')+' — 이름에 명세서/설명서와 2-1/2-2가 있어야 합니다.',7000); return; }
+  $('#admSmpUp').disabled=true;
+  try{
+    for(const [i,p] of plan.entries()){
+      msg.textContent=`올리는 중… ${i+1} / ${plan.length} (${p.f.name})`;
+      const {error}=await Store.sb.storage.from(SAMPLE_BUCKET).upload(p.to, p.f, {upsert:true, contentType:p.to.endsWith('.json')?'application/json':'application/pdf'});
+      if(error) throw new Error(p.f.name+': '+sbErr(error));
+    }
+    sampleSigned=null; toast(plan.length+'개 파일을 올렸습니다. 샘플을 다시 불러옵니다.'); admLoad(); loadSample();
+  }catch(e){ toast('올리지 못했습니다: '+(e.message||e),7000); msg.textContent=''; $('#admSmpUp').disabled=false; }
 }
 $('#btnAdmin').onclick=()=>{ if(!isAdmin()) return; $('#adminModal').classList.add('on'); admLoad(); };
 $('#admClose').onclick=()=>$('#adminModal').classList.remove('on');
@@ -982,6 +1051,27 @@ $('#admBody').addEventListener('click', async e=>{
   if(Store.user && u.user_id===Store.user.id){ Store.member={...Store.member, name, dept, role}; renderAuth(); }
   admLoad();
 });
+/* ---------- 접근 제한 ----------
+   등록 담당자(members)로 로그인해야 화면이 열림. 샘플 원문·결과도 Supabase 비공개 저장소(samples)에서
+   담당자에게만 서명된 임시 주소로 내려줌. 실제 데이터 보호는 DB·저장소의 RLS가 맡고, 이 화면 잠금은 그 앞단. */
+let gateOpened=false;
+function renderGate(){
+  const body=document.body, msg=$('#gMsg'), form=$('#gForm'), out=$('#gOut');
+  if(!Store.sb){ msg.textContent='접속 설정(config.js)이 없어 열 수 없습니다. 관리자에게 문의하세요.'; form.hidden=true; out.hidden=true; return; }
+  if(!Store.ready){ msg.textContent='확인 중…'; form.hidden=true; out.hidden=true; return; }
+  if(!Store.user){ msg.textContent='관리자가 등록한 담당자 계정으로 로그인하세요.'; form.hidden=false; out.hidden=true; if(!body.classList.contains('locked')) location.reload(); return; }
+  if(!Store.member){ msg.innerHTML=`<b>${esc(Store.user.email)}</b> 계정은 아직 담당자로 등록되지 않았습니다.<br>관리자에게 등록을 요청한 뒤 다시 로그인하세요.`; form.hidden=true; out.hidden=false; return; }
+  body.classList.remove('locked');
+  if(!gateOpened){ gateOpened=true; onUnlocked(); }
+}
+$('#gForm').onsubmit=async e=>{
+  e.preventDefault(); $('#gSubmit').disabled=true; $('#gErr').textContent='';
+  const {error}=await Store.sb.auth.signInWithPassword({email:$('#gEmail').value.trim(), password:$('#gPw').value});
+  $('#gSubmit').disabled=false;
+  if(error){ $('#gErr').textContent = /invalid/i.test(error.message)?'이메일 또는 비밀번호가 맞지 않습니다.':error.message; return; }
+  $('#gPw').value='';
+};
+$('#gOut').onclick=async()=>{ await Store.sb.auth.signOut(); location.reload(); };
 async function sha256Hex(buf){
   const h=await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -1017,13 +1107,28 @@ function applyResult(items, meta){
 }
 /* 샘플: samples/의 실제 원문 PDF 4개를 미리 검증해 둔 결과(sample-result.json)를 바로 띄움.
    원문 PDF는 모달에서 'PDF 원본 페이지 보기'를 누를 때만 내려받는다. 불러오지 못하면 내장 가상 데이터로 대신함 */
-const SAMPLE_VER='20261208h';
+const SAMPLE_BUCKET='samples', SAMPLE_OBJ={result:'sample-result.json', spec:['spec_2-1.pdf','spec_2-2.pdf'], desc:['desc_2-1.pdf','desc_2-2.pdf']};
+let sampleSigned=null;
+/* 비공개 저장소의 샘플 파일 주소를 6시간짜리 서명 주소로 받음 (등록 담당자만 가능) */
+async function sampleUrls(){
+  if(sampleSigned && sampleSigned.until>Date.now()) return sampleSigned;
+  if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
+  const paths=[SAMPLE_OBJ.result, ...SAMPLE_OBJ.spec, ...SAMPLE_OBJ.desc];
+  const {data,error}=await Store.sb.storage.from(SAMPLE_BUCKET).createSignedUrls(paths, 6*3600);
+  if(error) throw error;
+  const u=Object.fromEntries((data||[]).map(d=>[d.path, d.signedUrl]));
+  if(paths.some(p=>!u[p])) throw new Error('샘플 파일이 저장소에 없습니다');
+  sampleSigned={result:u[SAMPLE_OBJ.result], spec:SAMPLE_OBJ.spec.map(p=>u[p]), desc:SAMPLE_OBJ.desc.map(p=>u[p]), until:Date.now()+5.5*3600e3};
+  document.querySelectorAll('#sampleLinks a[data-k]').forEach(a=>a.href=sampleSigned[a.dataset.k][+a.dataset.i]);
+  return sampleSigned;
+}
 async function loadSample(){
   try{
-    const r=await fetch('samples/sample-result.json?v='+SAMPLE_VER); if(!r.ok) throw new Error(r.status);
+    const su=await sampleUrls();
+    const r=await fetch(su.result); if(!r.ok) throw new Error(r.status);
     const j=await r.json();
     j.items.forEach(it=>it.issues.forEach(is=>is.item=it));
-    S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=j.pdfs; setFiles(null);
+    S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc={spec:su.spec, desc:su.desc}; setFiles(null);
     return applyResult(j.items, {...j.meta, key:j.key, source:'sample'});
   }catch(e){ console.warn('샘플 결과를 불러오지 못해 가상 데이터로 표시합니다', e); return loadMockSample(); }
 }
@@ -1382,8 +1487,9 @@ const SAMPLE_PDFS={spec:['2027_사업명세서_2-1.pdf','2027_사업명세서_2-
 async function runSamplePdfs(){
   loading(true,'샘플 원문 PDF 내려받는 중… (약 24MB)');
   try{
-    const get=async n=>{ const r=await fetch('samples/'+encodeURIComponent(n)); if(!r.ok) throw new Error('샘플 PDF를 불러오지 못했습니다 ('+n+')'); return new File([await r.blob()], n, {type:'application/pdf'}); };
-    const sp=await Promise.all(SAMPLE_PDFS.spec.map(get)), ds=await Promise.all(SAMPLE_PDFS.desc.map(get));
+    const su=await sampleUrls();
+    const get=async (url,n)=>{ const r=await fetch(url); if(!r.ok) throw new Error('샘플 PDF를 불러오지 못했습니다 ('+n+')'); return new File([await r.blob()], n, {type:'application/pdf'}); };
+    const sp=await Promise.all(SAMPLE_PDFS.spec.map((n,i)=>get(su.spec[i],n))), ds=await Promise.all(SAMPLE_PDFS.desc.map((n,i)=>get(su.desc[i],n)));
     return await runFromFiles(sp, ds);
   }catch(e){ loading(false); toast(e.message||String(e),6000); throw e; }
 }
@@ -1466,8 +1572,8 @@ function renderDocMode(kind){
 
 /* 시작 */
 const docParam = new URLSearchParams(location.search).get('doc');
-if(docParam==='spec'||docParam==='desc') renderDocMode(docParam);
-else { Store.init(); loadSample(); }
+Store.init();
+function onUnlocked(){ if(docParam==='spec'||docParam==='desc') renderDocMode(docParam); else loadSample(); }
 window.BudgetXCheck = {runSamplePdfs, loadMockSample, S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
 </script>
 </body>
