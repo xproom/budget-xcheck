@@ -10,7 +10,7 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="config.js?v=20261208"></script>
-<script src="parser-busan.js?v=20261208g"></script>
+<script src="parser-busan.js?v=20261208h"></script>
 <style>
 :root{
   --navy-950:#071430; --navy-900:#0b1d3f; --navy-800:#12295a; --navy-700:#1b3a7a;
@@ -915,7 +915,7 @@ function applyResult(items, meta){
 }
 /* 샘플: samples/의 실제 원문 PDF 4개를 미리 검증해 둔 결과(sample-result.json)를 바로 띄움.
    원문 PDF는 모달에서 'PDF 원본 페이지 보기'를 누를 때만 내려받는다. 불러오지 못하면 내장 가상 데이터로 대신함 */
-const SAMPLE_VER='20261208g';
+const SAMPLE_VER='20261208h';
 async function loadSample(){
   try{
     const r=await fetch('samples/sample-result.json?v='+SAMPLE_VER); if(!r.ok) throw new Error(r.status);

@@ -326,6 +326,10 @@
     // 여러 하위사업에 공통으로 쓰이는 일반 경비명은 어느 항목끼리 맞춰야 할지 알 수 없어 대조하지 않는다
     const GENERIC=/^(업무협의회|협의회|강사수당|강사료|자료제작|교재제작|심의수당|관외여비|관내여비|국내여비|여비|운영비|행사운영|회의비|수당|사무용품|홍보|홍보비|원고료|자문료|위원수당|소모품|임차료|인쇄비|다과비)$/;
     const dCount={}; d.items.forEach(e=>{ const k=normI(e.name); dCount[k]=(dCount[k]||0)+1; });
+    const minL=d.items.length?Math.min(...d.items.map(x=>x.lvl)):0, dTop=d.items.filter(x=>x.lvl===minL).reduce((a,x)=>a+x.amount,0);
+    const segAmt = segIdx>=0 ? s.segs[segIdx].amount : s.a[0];
+    const totalOk = d.items.length>0 && Math.abs(dTop-segAmt)<=1;   // 설명서 산출기초 합계 = 명세서 사업(부서 몫) 예산
+    const regroup=[];
     d.items.forEach(e=>{
       const k=normI(e.name);
       if(GENERIC.test(k) || k.length<=3 || dCount[k]>1) return;
@@ -334,10 +338,17 @@
       // 재원별(특교·자체)로 나뉜 줄, 공립·사립 등 하위 줄의 합으로도 맞으면 일치로 본다
       const pool=SE.filter(x=>simI(x.name,e.name)>=0.75).map(x=>x.amount);
       if(!c.some(x=>Math.abs(x.amount-e.amount)<=1) && !subsetHit(pool, e.amount)){
+        // 묶음만 다른 경우: 설명서 산출기초 합계가 사업 예산과 같고, 차액이 명세서의 다른 줄(들) 금액으로 설명되면 정상
+        //   예) 명세서 ‘활성화’ 575,500 = 설명서 ‘활성화’ 165,300 + 명세서 하위 ‘시도분담금’ 410,200 (설명서는 시도분담금을 따로 묶음)
+        const rg = totalOk && c.map(x=>{ const gap=Math.abs(x.amount-e.amount);
+            const cand=SE.filter(y=>y!==x && y.amount>0 && y.amount<=gap+1).map(y=>y.amount).sort((p,q)=>q-p).slice(0,18);
+            const one=SE.find(y=>y!==x && Math.abs(y.amount-gap)<=1); return one ? {x,gap,part:one.name} : subsetHit(cand,gap) ? {x,gap} : null; }).find(Boolean);
+        if(rg){ regroup.push(`‘${e.name}’ 설명서 ${fk(e.amount)} ↔ 명세서 ${fk(rg.x.amount)} — 차이 ${fk(rg.gap)}은 명세서의 ${rg.part?`‘${rg.part}’ 줄`:'다른 줄들'} 금액`); return; }
         xp.push(`‘${e.name}’ 설명서 ${fk(e.amount)} ↔ 명세서 ${c.map(x=>fk(x.amount)).join('·')}`);
         xm.desc.push({line:e.line, term:e.raw}); c.forEach(x=>xm.spec.push({line:x.line, term:x.raw}));
       }
     });
+    if(regroup.length) it.note=[it.note, `산출기초 항목 묶음이 명세서와 다르지만 합계(${fk(segAmt)})는 일치 — ${regroup.join(' / ')}`].filter(Boolean).join(' · ');
     if(xp.length) add('AMOUNT','warn',{title:'산출기초 항목 금액 확인 필요', specText:`${xp.length}개 항목`, descText:`${xp.length}개 항목`, reason:xp.join(' / '), marks:xm});
     return fin(it);
   }
