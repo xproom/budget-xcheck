@@ -1,0 +1,1232 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>예산안 교차검증 대시보드 · 예산명세서 × 사업설명서</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<style>
+:root{
+  --navy-950:#071430; --navy-900:#0b1d3f; --navy-800:#12295a; --navy-700:#1b3a7a;
+  --blue-600:#2563eb; --blue-500:#3b82f6; --blue-50:#eef4ff;
+  --bg:#f2f5fa; --card:#ffffff; --line:#e3e8f1; --line-2:#eef1f6;
+  --text:#0f1b33; --text-2:#3a4760; --muted:#6b7890;
+  --ok:#10b981; --ok-bg:#e7f8f1; --ok-ink:#047857;
+  --warn:#f59e0b; --warn-bg:#fff5e0; --warn-ink:#b45309;
+  --bad:#f0645a; --bad-bg:#fdecea; --bad-ink:#c2362c;
+  --t-amount:#f0645a; --t-unit:#f5a524; --t-calc:#6d5dfc; --t-text:#2b8fd6;
+  --radius:14px; --shadow:0 1px 2px rgba(16,30,60,.05),0 4px 16px rgba(16,30,60,.06);
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font-family:"Pretendard Variable",Pretendard,"Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.wrap{max-width:1360px;margin:0 auto;padding:0 24px}
+
+/* ---------- Header ---------- */
+.hero{background:radial-gradient(1200px 400px at 85% -10%,rgba(59,130,246,.35),transparent 60%),linear-gradient(135deg,var(--navy-950),var(--navy-800) 70%,var(--navy-700));color:#fff;padding:22px 0 66px}
+.topbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand .logo{width:40px;height:40px;border-radius:11px;background:linear-gradient(135deg,#3b82f6,#60a5fa);display:grid;place-items:center;box-shadow:0 6px 18px rgba(59,130,246,.45)}
+.brand h1{font-size:19px;margin:0;font-weight:750;letter-spacing:-.02em}
+.brand p{margin:1px 0 0;font-size:12.5px;color:#aebbd6}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid transparent;border-radius:10px;padding:9px 14px;font-weight:600;font-size:13.5px;transition:.15s;white-space:nowrap;background:#fff;color:var(--text)}
+.btn svg{width:16px;height:16px;flex:none}
+.btn-ghost{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#fff}
+.btn-ghost:hover{background:rgba(255,255,255,.16)}
+.btn-primary{background:var(--blue-500);color:#fff;box-shadow:0 6px 16px rgba(59,130,246,.35)}
+.btn-primary:hover{background:var(--blue-600)}
+.btn-primary:disabled{background:#4a5f8a;box-shadow:none;cursor:not-allowed;color:#c6d0e4}
+.btn-line{background:#fff;border-color:var(--line);color:var(--text-2)}
+.btn-line:hover{border-color:#c9d3e4;background:#f8fafd}
+.btn-sm{padding:6px 10px;font-size:12.5px;border-radius:8px}
+
+.upload{margin-top:20px;display:grid;grid-template-columns:1fr 1fr auto;gap:14px;align-items:stretch}
+.drop{position:relative;border:1.5px dashed rgba(255,255,255,.28);border-radius:var(--radius);padding:16px 18px;background:rgba(255,255,255,.05);display:flex;align-items:center;gap:14px;transition:.15s;cursor:pointer;min-height:84px}
+.drop:hover,.drop.over{border-color:#7fb0ff;background:rgba(96,165,250,.12)}
+.drop.has{border-style:solid;border-color:rgba(16,185,129,.7);background:rgba(16,185,129,.1)}
+.drop .ic{width:42px;height:42px;border-radius:10px;background:rgba(255,255,255,.1);display:grid;place-items:center;flex:none}
+.drop .ic svg{width:22px;height:22px}
+.drop b{display:block;font-size:14.5px}
+.drop small{color:#aebbd6;font-size:12.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.drop .x{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:7px;width:26px;height:26px;display:none}
+.drop.has .x{display:block}
+.drop input{display:none}
+.drop .tag{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,.14);margin-left:6px;vertical-align:1px}
+.run{display:flex;flex-direction:column;gap:8px;justify-content:center;min-width:210px}
+.run .btn{justify-content:center;padding:11px 16px}
+.hint{font-size:12px;color:#9fb0cf;margin-top:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.hint a{color:#cfe0ff}
+.dataset{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:99px;padding:4px 12px 4px 8px;font-size:12.5px;color:#dbe6ff}
+.dataset .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(16,185,129,.25)}
+
+main{padding:22px 0 60px}
+.sec-title{display:flex;align-items:center;gap:10px;margin:26px 0 12px}
+.sec-title h2{font-size:16px;margin:0;font-weight:750;letter-spacing:-.01em}
+.sec-title .sub{color:var(--muted);font-size:12.5px}
+.sec-title .grow{flex:1}
+
+/* ---------- KPI ---------- */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-44px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.kpi{padding:18px 20px;position:relative;overflow:hidden}
+.kpi .lb{font-size:13px;color:var(--muted);font-weight:600;display:flex;align-items:center;gap:8px}
+.kpi .lb i{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;font-style:normal}
+.kpi .lb i svg{width:16px;height:16px}
+.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.03em;margin-top:8px;line-height:1.1}
+.kpi .v small{font-size:15px;font-weight:650;color:var(--text-2);margin-left:2px}
+.kpi .s{font-size:12.5px;color:var(--muted);margin-top:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.bar{height:6px;border-radius:99px;background:var(--line-2);overflow:hidden;margin-top:10px}
+.bar > span{display:block;height:100%;background:linear-gradient(90deg,var(--ok),#34d399);border-radius:99px}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:99px;font-size:11.5px;font-weight:700}
+.p-bad{background:var(--bad-bg);color:var(--bad-ink)} .p-warn{background:var(--warn-bg);color:var(--warn-ink)} .p-ok{background:var(--ok-bg);color:var(--ok-ink)} .p-gray{background:#eef1f6;color:#55627a} .p-blue{background:var(--blue-50);color:#1d4ed8}
+
+/* ---------- Charts ---------- */
+.charts{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:14px}
+.chart-card{padding:18px 20px}
+.chart-card h3{margin:0;font-size:14.5px;font-weight:700}
+.chart-card .cap{font-size:12px;color:var(--muted);margin-top:2px}
+.chart-head{display:flex;align-items:flex-start;gap:10px}
+.chart-head .grow{flex:1}
+.donut-wrap{display:grid;grid-template-columns:200px 1fr;gap:18px;align-items:center;margin-top:12px}
+.donut{position:relative;height:200px}
+.donut .center{position:absolute;inset:0;display:grid;place-items:center;text-align:center;pointer-events:none}
+.donut .center b{font-size:28px;font-weight:800;display:block;line-height:1}
+.donut .center span{font-size:12px;color:var(--muted)}
+.legend{display:flex;flex-direction:column;gap:9px}
+.legend .row{display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 10px;border-radius:10px;cursor:pointer;border:1px solid transparent}
+.legend .row:hover{background:#f6f8fc;border-color:var(--line-2)}
+.legend .sw{width:10px;height:10px;border-radius:3px;flex:none}
+.legend .nm{flex:1}
+.legend .ct{font-weight:750}
+.legend .pc{color:var(--muted);width:44px;text-align:right;font-size:12px}
+.barbox{height:262px;margin-top:10px}
+.seg{display:inline-flex;background:#f1f4f9;border-radius:9px;padding:3px}
+.seg button{border:0;background:transparent;padding:5px 11px;border-radius:7px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.seg button.on{background:#fff;color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+/* ---------- Table ---------- */
+.tbl-card{overflow:hidden}
+.toolbar{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{border:1px solid transparent;background:transparent;padding:6px 11px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+.tab:hover{background:#f4f6fa}
+.tab.on{background:var(--navy-900);color:#fff}
+.tab .n{font-size:11px;padding:0 6px;border-radius:99px;background:rgba(127,140,170,.16);line-height:17px}
+.tab.on .n{background:rgba(255,255,255,.18)}
+.search{margin-left:auto;position:relative}
+.search input{border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 34px;width:260px;background:#fafbfd;outline:none}
+.search input:focus{border-color:var(--blue-500);background:#fff;box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+.search svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--muted)}
+.tscroll{overflow:auto;max-height:640px}
+table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
+.grid th{position:sticky;top:0;background:#f7f9fc;color:var(--muted);font-weight:650;font-size:12px;text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
+.grid td{padding:11px 12px;border-bottom:1px solid var(--line-2);vertical-align:top}
+.grid tbody tr{cursor:pointer;transition:background .1s}
+.grid tbody tr:hover{background:#f5f8ff}
+.grid tbody tr.sev-severe td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
+.grid tbody tr.sev-warn td:first-child{box-shadow:inset 3px 0 0 var(--warn)}
+.grid tbody tr.sev-ok td:first-child{box-shadow:inset 3px 0 0 var(--ok)}
+.grid .nm b{font-weight:650;display:block}
+.grid .nm small{color:var(--muted);font-size:11.5px}
+.grid .mono{font-variant-numeric:tabular-nums}
+.grid .reason{color:var(--text-2);max-width:280px}
+.grid .val{max-width:210px;color:var(--text-2)}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.b-severe{background:var(--bad-bg);color:var(--bad-ink)} .b-warn{background:var(--warn-bg);color:var(--warn-ink)} .b-ok{background:var(--ok-bg);color:var(--ok-ink)}
+.type{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.type i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.act-sel{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:12px;background:#fff;max-width:150px}
+.act-sel.s-fixed{border-color:#9ee2c6;background:var(--ok-bg);color:var(--ok-ink)}
+.act-sel.s-checking{border-color:#bfd3ff;background:var(--blue-50);color:#1d4ed8}
+.act-sel.s-nofix{border-color:#d7dbe4;background:#f2f4f7;color:#55627a}
+.memo-dot{display:inline-block;margin-left:6px;color:var(--blue-600);font-size:12px}
+.tfoot{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;flex-wrap:wrap}
+.empty{padding:50px;text-align:center;color:var(--muted)}
+
+.rules{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.rule{padding:14px 16px;font-size:12.5px;color:var(--text-2)}
+.rule b{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);margin-bottom:4px}
+.rule b i{width:9px;height:9px;border-radius:3px}
+
+/* ---------- Modal ---------- */
+.modal{position:fixed;inset:0;background:rgba(8,18,40,.55);backdrop-filter:blur(3px);display:none;z-index:50;padding:24px}
+.modal.on{display:flex;align-items:center;justify-content:center}
+.sheet{background:#fff;border-radius:18px;width:min(1280px,100%);max-height:100%;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.sheet-h{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+.sheet-h .tt{flex:1;min-width:0}
+.sheet-h h3{margin:0;font-size:17px;font-weight:750;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sheet-h .meta{font-size:12.5px;color:var(--muted);margin-top:3px}
+.sheet-b{overflow:auto;padding:16px 20px 20px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px}
+.issues-strip{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.ichip{border:1px solid var(--line);border-radius:10px;padding:8px 11px;font-size:12.5px;background:#fff;text-align:left;max-width:100%}
+.ichip.on{border-color:var(--navy-800);box-shadow:0 0 0 2px rgba(18,41,90,.12)}
+.ichip b{display:flex;gap:6px;align-items:center;font-size:12.5px}
+.ichip span{color:var(--muted);display:block;margin-top:2px}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.doc{border:1px solid var(--line);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.doc-h{background:#f6f8fc;padding:9px 12px;font-size:12.5px;font-weight:700;display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}
+.doc-h .pg{margin-left:auto;color:var(--muted);font-weight:600}
+.paper{padding:12px 4px 12px 0;font-family:"Malgun Gothic","Pretendard Variable",sans-serif;font-size:12.5px;line-height:1.75;background:#fff;overflow:auto;max-height:430px}
+.paper .ln{display:grid;grid-template-columns:36px 1fr;white-space:pre-wrap;word-break:break-all}
+.paper .ln em{font-style:normal;color:#b3bccb;text-align:right;padding-right:10px;font-size:11px;user-select:none}
+.paper .ln.pgbrk{border-top:1px dashed var(--line);margin-top:4px;padding-top:4px}
+.paper .ln.pgbrk em{color:var(--blue-500)}
+.paper mark{border-radius:4px;padding:1px 2px;font-weight:700}
+.paper mark.m-severe{background:#ffd8d3;color:#9f2118;box-shadow:inset 0 -2px 0 var(--bad)}
+.paper mark.m-warn{background:#ffeab8;color:#8a4b00;box-shadow:inset 0 -2px 0 var(--warn)}
+.paper .ln.hl-severe{background:linear-gradient(90deg,#fff1ef,transparent)}
+.paper .ln.hl-warn{background:linear-gradient(90deg,#fff7e6,transparent)}
+.paper .missing{padding:30px;color:var(--muted);text-align:center}
+.pdfview{display:none;background:#eef1f6;padding:10px;overflow:auto;max-height:430px}
+.pdfview canvas{width:100%;height:auto;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.compare.pdfmode .paper{display:none}
+.compare.pdfmode .pdfview{display:block}
+.side{display:flex;flex-direction:column;gap:12px}
+.box{border:1px solid var(--line);border-radius:12px;padding:14px}
+.box h4{margin:0 0 10px;font-size:13px;font-weight:700}
+.kv{display:grid;grid-template-columns:86px 1fr;gap:6px 10px;font-size:12.5px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-weight:600;word-break:break-all}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.acts button{border:1px solid var(--line);background:#fff;border-radius:9px;padding:8px 6px;font-size:12.5px;font-weight:600;color:var(--text-2)}
+.acts button.on[data-v=none]{border-color:#9aa6bb;background:#f2f4f8;color:var(--text)}
+.acts button.on[data-v=checking]{border-color:var(--blue-500);background:var(--blue-50);color:#1d4ed8}
+.acts button.on[data-v=fixed]{border-color:var(--ok);background:var(--ok-bg);color:var(--ok-ink)}
+.acts button.on[data-v=nofix]{border-color:#8792a8;background:#eef0f4;color:#3e4a61}
+textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical;font-size:13px;outline:none;margin-top:10px}
+textarea:focus{border-color:var(--blue-500);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+.saved{font-size:11.5px;color:var(--ok-ink);height:16px;margin-top:4px}
+.icon-btn{border:1px solid var(--line);background:#fff;border-radius:9px;width:34px;height:34px;display:grid;place-items:center;color:var(--text-2)}
+.icon-btn:hover{background:#f4f6fa}
+.icon-btn svg{width:16px;height:16px}
+
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--navy-900);color:#fff;padding:11px 18px;border-radius:12px;font-size:13.5px;opacity:0;transition:.25s;z-index:80;box-shadow:0 10px 30px rgba(0,0,0,.25);max-width:90vw}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.loading{position:fixed;inset:0;background:rgba(8,18,40,.6);display:none;place-items:center;z-index:90;color:#fff}
+.loading.on{display:grid}
+.loading .in{text-align:center}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#60a5fa;animation:sp 1s linear infinite;margin:0 auto 14px}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+footer{color:var(--muted);font-size:12px;text-align:center;padding:10px 0 30px}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1100px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .charts{grid-template-columns:1fr}
+  .rules{grid-template-columns:repeat(2,1fr)}
+  .sheet-b{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .wrap{padding:0 14px}
+  .upload{grid-template-columns:1fr}
+  .kpis{grid-template-columns:1fr 1fr;gap:10px}
+  .kpi .v{font-size:24px}
+  .donut-wrap{grid-template-columns:1fr}
+  .compare{grid-template-columns:1fr}
+  .search{margin-left:0;width:100%} .search input{width:100%}
+  .rules{grid-template-columns:1fr}
+  .modal{padding:0} .sheet{border-radius:0;height:100%}
+  .head-actions .lbl{display:none}
+}
+@media (max-width:480px){ .kpis{grid-template-columns:1fr} }
+
+/* ---------- Print report ---------- */
+#printArea{display:none}
+@media print{
+  @page{size:A4;margin:14mm 12mm}
+  body{background:#fff}
+  body:not(.docmode) > *:not(#printArea){display:none !important}
+  #printArea{display:block;font-family:"Malgun Gothic",sans-serif;color:#000;font-size:10pt}
+  #printArea h1{font-size:16pt;margin:0 0 4px}
+  #printArea h2{font-size:12pt;margin:16px 0 6px;border-left:4px solid #12295a;padding-left:6px}
+  #printArea .meta{color:#444;font-size:9pt;margin-bottom:10px}
+  #printArea table{width:100%;border-collapse:collapse;margin-bottom:6px}
+  #printArea th,#printArea td{border:1px solid #999;padding:4px 5px;font-size:8.5pt;vertical-align:top;text-align:left}
+  #printArea th{background:#e8edf5}
+  #printArea .num{text-align:right}
+  #printArea tr{page-break-inside:avoid}
+  #printArea .sev-s{color:#b42318;font-weight:700} #printArea .sev-w{color:#a15c00;font-weight:700}
+  #printArea .sign{margin-top:18px;display:flex;justify-content:flex-end;gap:0}
+  #printArea .sign td{width:70px;height:46px;text-align:center}
+}
+
+/* ---------- Sample document mode (?doc=spec|desc) ---------- */
+body.docmode{background:#d9dee7}
+.docmode .dtool{position:sticky;top:0;background:var(--navy-900);color:#fff;padding:10px 20px;display:flex;gap:12px;align-items:center;z-index:5;font-family:"Malgun Gothic",sans-serif}
+.docmode .page{width:210mm;min-height:297mm;margin:16px auto;background:#fff;padding:16mm 16mm;box-shadow:0 4px 16px rgba(0,0,0,.15);font-family:"Malgun Gothic",sans-serif;font-size:9.5pt;line-height:1.75;color:#000;position:relative}
+.docmode .page .l{white-space:pre}
+.docmode .page .l.title{font-size:14pt;font-weight:700;text-align:center;margin-bottom:2px}
+.docmode .page .l.unit{text-align:right;font-size:9pt;margin-bottom:8px}
+.docmode .page .l.h{font-weight:700;font-size:10.5pt;margin-top:12px;border-top:1.5px solid #000;padding-top:6px}
+.docmode .page .l.s{font-weight:700;margin-top:2px}
+.docmode .page .l.b{font-weight:700}
+.docmode .page .l.pno{position:absolute;bottom:10mm;left:0;right:0;text-align:center;font-size:9pt}
+@media print{
+  body.docmode{background:#fff}
+  .docmode .dtool{display:none !important}
+  .docmode .page{margin:0;padding:0;box-shadow:none;page-break-after:always;width:auto;min-height:auto;height:262mm}
+  .docmode .page .l.pno{bottom:0}
+}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <div class="logo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+        <div>
+          <h1>예산안 교차검증 대시보드</h1>
+          <p>예산명세서 × 사업설명서 자동 대조 · 시의회 제출 전 점검</p>
+        </div>
+      </div>
+      <div class="head-actions" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="btnAuth" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="lbl" id="authLabel">로그인</span></button>
+        <button class="btn btn-ghost" id="btnXlsx" title="오류 내역 엑셀 다운로드"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13l4 5M12 13l-4 5"/></svg><span class="lbl">엑셀</span></button>
+        <button class="btn btn-ghost" id="btnCsv" title="오류 내역 CSV 다운로드"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span class="lbl">CSV</span></button>
+        <button class="btn btn-ghost" id="btnPrint" title="인쇄용 요약 리포트"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg><span class="lbl">인쇄 리포트</span></button>
+      </div>
+    </div>
+
+    <div class="upload">
+      <label class="drop" id="dropSpec">
+        <input type="file" accept="application/pdf,.pdf">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></div>
+        <div style="min-width:0"><b>예산명세서 PDF<span class="tag">①</span></b><small data-ph="파일을 끌어다 놓거나 클릭하여 선택">파일을 끌어다 놓거나 클릭하여 선택</small></div>
+        <button class="x" type="button" title="파일 제거">✕</button>
+      </label>
+      <label class="drop" id="dropDesc">
+        <input type="file" accept="application/pdf,.pdf">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg></div>
+        <div style="min-width:0"><b>사업설명서 PDF<span class="tag">②</span></b><small data-ph="파일을 끌어다 놓거나 클릭하여 선택">파일을 끌어다 놓거나 클릭하여 선택</small></div>
+        <button class="x" type="button" title="파일 제거">✕</button>
+      </label>
+      <div class="run">
+        <button class="btn btn-primary" id="btnRun" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 3l14 9-14 9V3z"/></svg>검증 실행</button>
+        <button class="btn btn-ghost" id="btnSample"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>샘플 데이터로 미리보기</button>
+      </div>
+    </div>
+    <div class="hint">
+      <span class="dataset"><span class="dot"></span><span id="datasetLabel">샘플 데이터</span></span>
+      <span class="dataset" id="syncMode" title=""><span class="dot" style="background:#94a3b8;box-shadow:none"></span><span>로컬 모드</span></span>
+      <span>샘플 원문: <a href="?doc=spec" target="_blank">예산명세서</a> · <a href="?doc=desc" target="_blank">사업설명서</a> (열어서 PDF로 저장하면 업로드 테스트용으로 쓸 수 있습니다)</span>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="kpis" id="kpis"></section>
+
+  <div class="sec-title"><h2>검증 현황</h2><span class="sub">오류 유형과 발생 부서를 한눈에 확인합니다</span></div>
+  <section class="charts">
+    <div class="card chart-card">
+      <div class="chart-head"><div class="grow"><h3>오류 유형별 분포</h3><div class="cap">항목을 누르면 아래 표가 해당 유형으로 걸러집니다</div></div></div>
+      <div class="donut-wrap">
+        <div class="donut"><canvas id="chDonut"></canvas><div class="center"><div><b id="donutTotal">0</b><span>총 오류</span></div></div></div>
+        <div class="legend" id="donutLegend"></div>
+      </div>
+    </div>
+    <div class="card chart-card">
+      <div class="chart-head">
+        <div class="grow"><h3 id="barTitle">부서별 오류 현황</h3><div class="cap">심각·주의 건수 (사업이 아닌 오류 건 기준)</div></div>
+        <div class="seg" id="barSeg"><button class="on" data-k="dept">부서별</button><button data-k="policy">정책사업별</button></div>
+      </div>
+      <div class="barbox"><canvas id="chBar"></canvas></div>
+    </div>
+  </section>
+
+  <div class="sec-title"><h2>상세 검증 결과</h2><span class="sub">행을 누르면 두 문서의 원문을 나란히 대조합니다</span></div>
+  <section class="card tbl-card">
+    <div class="toolbar">
+      <div class="tabs" id="tabs"></div>
+      <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="사업명·부서명·코드 검색"></div>
+    </div>
+    <div class="tscroll">
+      <table class="grid">
+        <thead><tr><th>상태</th><th>소관부서</th><th>세부사업명</th><th>오류 유형</th><th>명세서 기재 내용</th><th>설명서 기재 내용</th><th>차액 / 상세 사유</th><th>담당자 조치</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="tfoot" id="tfoot"></div>
+  </section>
+
+  <div class="rules">
+    <div class="card rule"><b><i style="background:var(--t-amount)"></i>금액 불일치</b>명세서 예산액·전년도·증감액과 설명서 총사업비를 원 단위로 환산해 비교합니다.</div>
+    <div class="card rule"><b><i style="background:var(--t-unit)"></i>단위 표기 오류</b>1,000배·100만배 차이는 원/천원/백만원 혼용으로 보고, 산출기초의 수량 단위(명·식·회 등)도 대조합니다.</div>
+    <div class="card rule"><b><i style="background:var(--t-calc)"></i>산출기초 계산 오류</b>단가 × 수량 × 횟수를 다시 곱해 표기 금액과 비교하고, 산출내역 합계와 총액도 확인합니다.</div>
+    <div class="card rule"><b><i style="background:var(--t-text)"></i>사업내용·목 불일치</b>사업명 오탈자, 세부사업 코드, 편성목(운영비·시설비 등)이 두 문서 간 다른지 확인합니다.</div>
+  </div>
+</main>
+<footer>검증 결과와 조치 메모는 이 브라우저에만 저장됩니다 · 업로드한 PDF는 외부로 전송되지 않고 브라우저 안에서만 처리됩니다</footer>
+
+<!-- Drill-down modal -->
+<div class="modal" id="modal">
+  <div class="sheet">
+    <div class="sheet-h">
+      <div class="tt"><h3 id="mTitle"></h3><div class="meta" id="mMeta"></div></div>
+      <button class="btn btn-line btn-sm" id="mPdfToggle" style="display:none">PDF 원본 페이지 보기</button>
+      <button class="icon-btn" id="mPrev" title="이전 (←)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <button class="icon-btn" id="mNext" title="다음 (→)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg></button>
+      <button class="icon-btn" id="mClose" title="닫기 (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="sheet-b">
+      <div class="issues-strip" id="mIssues"></div>
+      <div class="compare" id="mCompare">
+        <div class="doc"><div class="doc-h">① 예산명세서 <span class="pg" id="mSpecPg"></span></div><div class="paper" id="mSpec"></div><div class="pdfview" id="mSpecPdf"></div></div>
+        <div class="doc"><div class="doc-h">② 사업설명서 <span class="pg" id="mDescPg"></span></div><div class="paper" id="mDesc"></div><div class="pdfview" id="mDescPdf"></div></div>
+      </div>
+      <div class="side" id="mSide"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Login dialog -->
+<div class="modal" id="loginModal">
+  <form class="sheet" id="loginForm" style="width:min(400px,100%);padding:24px">
+    <h3 style="margin:0 0 4px;font-size:18px">담당자 로그인</h3>
+    <p style="margin:0 0 16px;color:var(--muted);font-size:13px">로그인하면 조치 상태·메모가 등록 담당자끼리 실시간으로 공유됩니다.</p>
+    <label style="font-size:12.5px;font-weight:600">이메일<input id="lgEmail" type="email" autocomplete="username" required style="display:block;width:100%;margin:4px 0 12px;border:1px solid var(--line);border-radius:10px;padding:10px"></label>
+    <label style="font-size:12.5px;font-weight:600">비밀번호<input id="lgPw" type="password" autocomplete="current-password" required style="display:block;width:100%;margin:4px 0 6px;border:1px solid var(--line);border-radius:10px;padding:10px"></label>
+    <div id="lgErr" style="color:var(--bad-ink);font-size:12.5px;min-height:18px;margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn btn-line" id="lgCancel">취소</button>
+      <button type="submit" class="btn btn-primary" id="lgSubmit">로그인</button>
+    </div>
+  </form>
+</div>
+
+<div class="loading" id="loading"><div class="in"><div class="spin"></div><div id="loadingText">PDF를 읽는 중…</div></div></div>
+<div class="toast" id="toast"></div>
+<div id="printArea"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   0. 상수 · 유틸
+   ===================================================================== */
+const TYPES = {
+  AMOUNT:{label:'금액 불일치', color:'#f0645a', tab:'금액 불일치'},
+  UNIT:{label:'단위 표기 오류', color:'#f5a524', tab:'단위 오류'},
+  CALC:{label:'산출기초 계산 오류', color:'#6d5dfc', tab:'산출기초 오류'},
+  TEXT:{label:'사업내용·목 불일치', color:'#2b8fd6', tab:'사업명·목 불일치'}
+};
+const SEV = {severe:{label:'심각', cls:'b-severe'}, warn:{label:'주의', cls:'b-warn'}, ok:{label:'정상', cls:'b-ok'}};
+const ACTIONS = [{v:'none',label:'미조치'},{v:'checking',label:'확인중'},{v:'fixed',label:'수정완료'},{v:'nofix',label:'단순표기오류(수정불요)'}];
+const UNIT_F = {'원':1,'천원':1e3,'백만원':1e6};
+const $ = s => document.querySelector(s);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => (n==null||isNaN(n)) ? '-' : (Math.abs(n-Math.round(n))<1e-9 ? Math.round(n) : n).toLocaleString('ko-KR',{maximumFractionDigits:3});
+const sgn = n => n<0 ? '△'+fmt(-n) : fmt(n);
+const norm = s => String(s||'').replace(/[\s·ㆍ・\.\(\)\[\]_\-]/g,'').toLowerCase();
+function fmtK(won){ if(won==null||isNaN(won)) return '-'; const k=won/1000; return Math.abs(k-Math.round(k))<1e-6 ? sgn(Math.round(k))+'천원' : sgn(won)+'원'; }
+function krw(won){
+  won=Math.round(Math.abs(won||0)); if(!won) return '0원';
+  const eok=Math.floor(won/1e8), man=Math.floor((won%1e8)/1e4), rest=won%1e4; const p=[];
+  if(eok) p.push(fmt(eok)+'억'); if(man) p.push(fmt(man)+'만'); if(!eok&&!man) p.push(fmt(rest));
+  return p.join(' ')+'원';
+}
+function lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let prev=Array.from({length:n+1},(_,i)=>i);
+  for(let i=1;i<=m;i++){ const cur=[i]; for(let j=1;j<=n;j++) cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); prev=cur; } return prev[n]; }
+const sim = (a,b) => { a=norm(a); b=norm(b); if(!a||!b) return 0; return 1-lev(a,b)/Math.max(a.length,b.length); };
+function strDiff(a,b){ let i=0; while(i<a.length&&i<b.length&&a[i]===b[i]) i++; let j=0;
+  while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j]) j++;
+  const ctx=(s)=>s.slice(Math.max(0,i-2), s.length-j+2>s.length?s.length:s.length-j+2);
+  return [ctx(a), ctx(b)]; }
+function isUnitRatio(r){ return [1e3,1e-3,1e6,1e-6].find(x=>Math.abs(r/x-1)<0.002); }
+function toast(msg, ms=2600){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),ms); }
+function loading(on, text){ $('#loading').classList.toggle('on',on); if(text) $('#loadingText').textContent=text; }
+
+/* =====================================================================
+   1. 내장 샘플 데이터 (2027년도 본예산안 가정, 20개 세부사업)
+      lines: [산출항목, 단가(원), 수량, 수량단위, 횟수, 횟수단위]
+      spec / dsc : 해당 문서에만 적용되는 기재 내용(의도적 오류 포함)
+   ===================================================================== */
+const MOCK = [
+ {dept:'교육복지과',policy:'교육복지 증진',unit:'방과후학교 지원',name:'방과후학교 운영 지원',code:'21-02-01',mok:'학교운영비',prev:3000000,
+  purpose:'사교육비 경감 및 학생 맞춤형 방과후 프로그램 내실화',content:'학교별 방과후 프로그램 운영비 및 저소득층 자유수강권 지원',
+  lines:[['학교당 운영비 지원',6000000,420,'교',1,'회'],['자유수강권 지원',600000,1200,'명',1,'회']]},
+ {dept:'교육시설과',policy:'쾌적한 교육환경 조성',unit:'학교시설 환경개선',name:'노후 학교시설 개선',code:'31-01-02',mok:'시설비',prev:11200000,
+  purpose:'40년 이상 경과한 노후 교사동의 안전성 및 학습환경 개선',content:'노후 교사동 리모델링 및 외벽 단열 성능 개선',
+  lines:[['노후 교사동 리모델링',1850000000,5,'동',1,'식'],['외벽 단열 개선',325000000,10,'교',1,'식']],
+  dsc:{lines:[['노후 교사동 리모델링',1850000000,5,'동',1,'식'],['외벽 단열 개선',280000000,10,'교',1,'식']]}},
+ {dept:'미래교육과',policy:'디지털 기반 미래교육',unit:'디지털 교육 지원',name:'디지털 교과서 보급',code:'41-03-01',mok:'일반운영비',prev:3950000,
+  purpose:'디지털 교과서 활용 수업 확산 및 학습격차 완화',content:'디지털 교과서 구독료 및 학교 단말기 관리 지원',
+  lines:[['디지털 교과서 구독료',12000,185000,'명',2,'학기'],['단말기 관리 지원',950000,400,'교',1,'회']],
+  dsc:{amountText:'4,820,000,000천원'}},
+ {dept:'초등교육과',policy:'유아·초등교육 내실화',unit:'초등 돌봄 지원',name:'초등 돌봄교실 운영',code:'22-01-03',mok:'학교운영비',prev:4100000,
+  purpose:'맞벌이·저소득 가정 초등학생의 돌봄 공백 해소',content:'돌봄교실 운영비 및 학생 간식비 지원',
+  lines:[['돌봄교실 운영비',18000000,150,'실',1,'회'],['간식비',3000,3000,'명',180,'일']],
+  dsc:{lineTotals:{1:1260000000}}},
+ {dept:'교육복지과',policy:'교육복지 증진',unit:'학교급식 지원',name:'학교 급식 질 개선',code:'21-03-02',mok:'학교운영비',prev:13200000,
+  purpose:'친환경·우수 식재료 사용 확대를 통한 급식 질 향상',content:'친환경 식재료 구입 차액 지원',
+  lines:[['친환경 식재료 차액 지원',450,160000,'명',190,'일']]},
+ {dept:'교육시설과',policy:'안전한 교육환경 조성',unit:'학교 안전시설 확충',name:'학교 내진보강 사업',code:'31-02-01',mok:'시설비',prev:7000000,
+  purpose:'지진 대비 학교시설 내진성능 확보',content:'내진보강 공사 및 설계·감리 용역',
+  lines:[['내진보강 공사',780000000,8,'동',1,'식'],['설계·감리 용역',52000000,8,'동',1,'식']],
+  dsc:{mok:'자산취득비'}},
+ {dept:'교육과정과',policy:'기초학력 책임교육',unit:'기초학력 보장',name:'기초학력 보장 프로그램',code:'22-02-01',mok:'학교운영비',prev:4000000,
+  purpose:'학습지원 대상학생 조기 발견 및 맞춤형 지원',content:'학습지원 튜터 배치 및 기초학력 진단도구 운영',
+  lines:[['학습지원 튜터 운영',1200000,320,'명',10,'월'],['기초학력 진단도구 운영',2500000,200,'교',1,'회']],
+  dsc:{name:'기초학력 보장 프로그렘'}},
+ {dept:'교원정책과',policy:'교원 전문성 강화',unit:'교원 연수',name:'교원 직무연수 운영',code:'51-01-02',mok:'일반운영비',prev:96000,
+  purpose:'교원의 수업 전문성 및 디지털 역량 강화',content:'직무연수 강사수당 및 연수 교재 제작',
+  lines:[['강사수당',250000,48,'명',6,'회'],['연수 교재 제작',15000,2400,'부',1,'회']],
+  dsc:{lines:[['강사수당',250000,48,'회',6,'명'],['연수 교재 제작',15000,2400,'권',1,'회']]}},
+ {dept:'체육건강과',policy:'학생 건강증진',unit:'학교체육 활성화',name:'학교 스포츠클럽 활성화',code:'61-01-01',mok:'학교운영비',prev:1100000,
+  purpose:'학생 체력 증진 및 공동체 의식 함양',content:'스포츠클럽 운영비 및 지역 리그 대회 운영',
+  lines:[['스포츠클럽 운영비',1500000,600,'팀',1,'회'],['리그 대회 운영',25000000,12,'개',1,'회']]},
+ {dept:'중등교육과',policy:'중등교육 내실화',unit:'고교학점제 지원',name:'고교학점제 운영 지원',code:'23-01-04',mok:'학교운영비',prev:1280000,
+  purpose:'학생 선택 중심 교육과정 운영 기반 마련',content:'공동교육과정 운영 및 진로·학업 설계 컨설팅',
+  lines:[['공동교육과정 운영',8000000,140,'교',1,'회'],['진로·학업 설계 컨설팅',300000,400,'명',2,'회']],
+  dsc:{code:'23-01-05'}},
+ {dept:'민주시민교육과',policy:'교육복지 증진',unit:'다문화교육 지원',name:'다문화 학생 교육 지원',code:'21-04-01',mok:'학교운영비',prev:820000,
+  purpose:'다문화 학생의 한국어 능력 향상 및 학교 적응 지원',content:'한국어 학급 운영 및 이중언어 강사 지원',
+  lines:[['한국어 학급 운영',12000000,60,'학급',1,'회'],['이중언어 강사 지원',2000000,45,'명',2,'회']],
+  dsc:{prev:800000}},
+ {dept:'교육시설과',policy:'쾌적한 교육환경 조성',unit:'학교시설 환경개선',name:'학교 화장실 개선',code:'31-01-05',mok:'시설비',prev:1870000,
+  purpose:'노후 화장실 개선으로 위생적인 교육환경 조성',content:'노후 화장실 전면 개선 공사',
+  lines:[['화장실 전면 개선',85000000,24,'교',1,'식']]},
+ {dept:'민주시민교육과',policy:'학생 마음건강 지원',unit:'Wee 프로젝트',name:'Wee 클래스 운영 지원',code:'62-02-01',mok:'학교운영비',prev:1950000,
+  purpose:'위기학생 조기 발견 및 상담 지원 체계 강화',content:'Wee 클래스 운영비 및 외부 전문상담 연계',
+  lines:[['Wee 클래스 운영비',4000000,380,'교',1,'회'],['전문상담 연계 지원',150000,1200,'명',3,'회']],
+  spec:{lineTotals:{1:504000000}}},
+ {dept:'교육복지과',policy:'교육복지 증진',unit:'교육비 지원',name:'중·고 신입생 교복 지원',code:'21-05-01',mok:'학교운영비',prev:7800000,
+  purpose:'학부모 교육비 부담 경감',content:'중·고 신입생 교복 구입비 지원',
+  lines:[['교복 구입비 지원',300000,26500,'명',1,'회']]},
+ {dept:'교육시설과',policy:'쾌적한 교육환경 조성',unit:'학교시설 환경개선',name:'학교 냉난방 개선',code:'31-01-03',mok:'시설비',prev:6100000,
+  purpose:'노후 냉난방기 교체로 쾌적한 학습환경 조성',content:'노후 냉난방기 교체 및 전기 용량 증설',
+  lines:[['냉난방기 교체',4200000,1350,'대',1,'식'],['전기 증설 공사',35000000,30,'교',1,'식']],
+  dsc:{amount:6270000}},
+ {dept:'미래교육과',policy:'디지털 기반 미래교육',unit:'AI 교육 활성화',name:'AI 융합교육 선도학교 운영',code:'41-02-02',mok:'학교운영비',prev:1600000,
+  purpose:'AI 융합교육 모델 개발 및 확산',content:'선도학교 운영비 및 교원 연구회 지원',
+  lines:[['선도학교 운영비',15000000,110,'교',1,'회'],['교원 연구회 지원',2000000,100,'팀',1,'회']],
+  dsc:{amountText:'1,850천원'}},
+ {dept:'중등교육과',policy:'중등교육 내실화',unit:'진로교육 지원',name:'진로체험 활동 지원',code:'23-03-01',mok:'학교운영비',prev:720000,
+  purpose:'자유학기 및 진로연계 체험활동 내실화',content:'학교별 진로체험 활동비 지원',
+  lines:[['진로체험 활동비',3000000,250,'교',1,'회']]},
+ {dept:'민주시민교육과',policy:'학생 마음건강 지원',unit:'학교폭력 예방',name:'학교폭력 예방 교육',code:'62-01-01',mok:'일반운영비',prev:280000,
+  purpose:'학교폭력 예방 및 평화로운 학교문화 조성',content:'찾아가는 예방교육 및 예방 캠페인 운영',
+  lines:[['찾아가는 예방교육',400000,600,'회',1,'식'],['예방 캠페인 운영',30000000,2,'식',1,'회']]},
+ {dept:'총무과',policy:'교육행정 역량 강화',unit:'교육공무직 지원',name:'교육공무직 처우개선',code:'71-01-01',mok:'보수',prev:5400000,
+  purpose:'교육공무직원 처우개선을 통한 교육서비스 질 제고',content:'처우개선 수당 지급',
+  lines:[['처우개선 수당',50000,9800,'명',12,'월']],
+  dsc:{mok:'일반운영비'}},
+ {dept:'교육시설과',policy:'쾌적한 교육환경 조성',unit:'친환경 학교 조성',name:'학교 숲 조성',code:'31-03-01',mok:'시설비',prev:450000,
+  purpose:'생태 학습공간 확보 및 도심 열섬 완화',content:'학교 유휴부지 숲 조성 공사',
+  lines:[['학교 숲 조성 공사',40000000,15,'교',1,'식']]}
+];
+
+/* 샘플 데이터를 실제 문서처럼 줄 단위 텍스트로 만든다 (원문 대조·샘플 PDF에 공통 사용) */
+function mockBlocks(kind){
+  return MOCK.map(m=>{
+    const o = (kind==='spec'? m.spec : m.dsc) || {};
+    const name=o.name||m.name, code=o.code||m.code, mok=o.mok||m.mok, lines=o.lines||m.lines;
+    const calc=lines.map((l,i)=>({l, st:(o.lineTotals&&o.lineTotals[i]!=null)?o.lineTotals[i]:l[1]*l[2]*l[4]}));
+    const amount = o.amount!=null ? o.amount : lines.reduce((a,l)=>a+l[1]*l[2]*l[4],0)/1000;
+    const prev = o.prev!=null ? o.prev : m.prev;
+    const trueAmt = lines.reduce((a,l)=>a+l[1]*l[2]*l[4],0)/1000;
+    const diff = (o.amountText? trueAmt : amount) - prev;
+    const ct = c => `${c.l[0]}${kind==='desc'?':':''} ${fmt(c.l[1])}원 × ${fmt(c.l[2])}${c.l[3]} × ${fmt(c.l[4])}${c.l[5]} = ${fmt(c.st)}원`;
+    if(kind==='spec') return [
+      {t:`■ 세부사업: ${name}`, c:'h'},
+      {t:`사업코드: ${code}     소관부서: ${m.dept}`},
+      {t:`정책사업: ${m.policy}     단위사업: ${m.unit}`},
+      {t:`편성목: ${mok}`},
+      {t:`예산액: ${fmt(amount)}     전년도 예산액: ${fmt(prev)}     증감액: ${sgn(diff)}`, c:'b'},
+      {t:'산출기초', c:'s'},
+      ...calc.map(c=>({t:`   - ${ct(c)}`}))
+    ];
+    return [
+      {t:`□ 세부사업명: ${name}`, c:'h'},
+      {t:`사업코드: ${code}     소관부서: ${m.dept}`},
+      {t:`정책사업: ${m.policy}     단위사업: ${m.unit}`},
+      {t:`편성목: ${mok}`},
+      {t:`사업목적: ${m.purpose}`},
+      {t:`사업내용: ${m.content}`},
+      {t:`총사업비: ${o.amountText || fmt(amount)+'천원'}     전년도: ${fmt(prev)}천원     증감액: ${sgn(diff)}천원`, c:'b'},
+      {t:'산출근거', c:'s'},
+      ...calc.map(c=>({t:`   - ${ct(c)}`}))
+    ];
+  });
+}
+function mockPages(kind){
+  const blocks=mockBlocks(kind), per = kind==='spec'?4:3, pages=[];
+  for(let i=0;i<blocks.length;i+=per){
+    const pno=pages.length+1;
+    const head = kind==='spec'
+      ? [{t:pno===1?'2027년도 교육비특별회계 세출예산 사업명세서 (본예산안)':'세출예산 사업명세서', c:'title'},{t:'(단위: 천원)', c:'unit'}]
+      : [{t:pno===1?'2027년도 세출예산 사업설명서 (본예산안)':'세출예산 사업설명서', c:'title'},{t:'(금액 단위: 천원)', c:'unit'}];
+    pages.push([...head, ...blocks.slice(i,i+per).flat(), {t:`- ${pno} -`, c:'pno'}]);
+  }
+  return pages;
+}
+
+/* =====================================================================
+   2. 파싱 엔진 : 줄 단위 텍스트 → 세부사업 레코드
+   ===================================================================== */
+const LABELS = [
+  ['세부사업명','name'],['세부사업코드','code'],['세부사업','name'],['사업코드','code'],['소관부서','dept'],['소관','dept'],
+  ['정책사업','policy'],['단위사업','unit'],['편성목','mok'],['통계목','mok'],
+  ['전년도\\s*예산액','prev'],['전년도','prev'],['예산액','amount'],['총사업비','amount'],['증감액','diff'],
+  ['사업목적','purpose'],['사업내용','content']
+];
+const LABEL_RE = new RegExp('('+LABELS.map(l=>l[0]).join('|')+')\\s*[:：]','g');
+const LABEL_KEY = lab => (LABELS.find(l=>new RegExp('^'+l[0]+'$').test(lab))||[])[1];
+const isHeaderLine = t => /사업명세서|사업설명서|세출예산\s*명세/.test(t) || /^\(?\s*(금액\s*)?단위\s*[:：]\s*(백만원|천원|원)\s*\)?$/.test(t) || /^[-–—]?\s*\d+\s*[-–—]?$/.test(t);
+
+function splitLabels(t){
+  const ms=[...t.matchAll(LABEL_RE)], out=[];
+  ms.forEach((m,i)=>{
+    const end = i+1<ms.length ? ms[i+1].index : t.length;
+    const value = t.slice(m.index+m[0].length, end).replace(/[|│]+\s*$/,'').trim();
+    out.push({key:LABEL_KEY(m[1]), value});
+  });
+  return out;
+}
+function parseAmount(value, defUnit, line){
+  const m = value.match(/(△|▲|-)?\s*([\d,]+(?:\.\d+)?)\s*(백만원|천원|원)?/);
+  if(!m || !/\d/.test(m[2])) return null;
+  const num = parseFloat(m[2].replace(/,/g,'')) * (m[1]==='△'||m[1]==='-'?-1:1);
+  const unit = m[3]||defUnit;
+  return {num, unit, won:num*UNIT_F[unit], rawNum:m[2], explicit:!!m[3], line};
+}
+function parseCalc(t, li){
+  if(!/[×✕✖]|\s[xX*]\s/.test(t) || !/=/.test(t)) return null;
+  const s = t.replace(/^[\s\-·•○◦▪◎※]+/,'');
+  const eq = s.lastIndexOf('='); const left=s.slice(0,eq), right=s.slice(eq+1);
+  const rm = right.match(/([\d,]+(?:\.\d+)?)\s*(백만원|천원|원)?/); if(!rm) return null;
+  const parts = left.split(/\s*[×✕✖]\s*|\s+[xX*]\s+/);
+  const fm = parts[0].match(/^(.*?)[\s:：]*([\d,]+(?:\.\d+)?)\s*(백만원|천원|원)?\s*$/); if(!fm) return null;
+  const price = parseFloat(fm[2].replace(/,/g,''))*UNIT_F[fm[3]||'원'];
+  const factors = parts.slice(1).map(p=>{ const m=p.trim().match(/^([\d,]+(?:\.\d+)?)\s*(.*)$/); return m?{n:parseFloat(m[1].replace(/,/g,'')), u:m[2].trim()}:null; }).filter(Boolean);
+  const computed = factors.reduce((a,f)=>a*f.n, price);
+  const stated = parseFloat(rm[1].replace(/,/g,''))*UNIT_F[rm[2]||'원'];
+  return {name:fm[1].trim(), price, priceRaw:fm[2], factors, computed, stated, totalRaw:rm[1], line:li, text:s.trim()};
+}
+/* pages: [[ '줄', ... ], ...]  → records */
+function parseDoc(pages, kind){
+  let defUnit='천원'; const recs=[]; let cur=null;
+  pages.forEach((lines,pi)=>{
+    lines.forEach(raw=>{
+      const t=String(raw).replace(/\s+$/,''); const tt=t.trim(); if(!tt) return;
+      const um = tt.match(/단위\s*[:：]\s*(백만원|천원|원)/); if(um) defUnit=um[1];
+      if(isHeaderLine(tt)) return;
+      const fields = splitLabels(tt);
+      if(fields.some(f=>f.key==='name')){
+        cur={kind, page:pi+1, lines:[], linePages:[], f:{}, calc:[], name:'', code:'', dept:'', policy:'', unit:'', mok:'', amount:null, prev:null, diff:null};
+        recs.push(cur);
+      }
+      if(!cur) return;
+      const li = cur.lines.push(tt)-1; cur.linePages.push(pi+1);
+      fields.forEach(({key,value})=>{
+        if(!key || !value) return;
+        if(['amount','prev','diff'].includes(key)){ const a=parseAmount(value,defUnit,li); if(a && !cur[key]) cur[key]=a; return; }
+        if(key==='name'){
+          const cm = value.match(/\(\s*(?:사업)?코드\s*[:：]?\s*([0-9A-Za-z]+(?:-[0-9A-Za-z]+)+)\s*\)\s*$/);
+          if(cm){ cur.code=cur.code||cm[1]; cur.f.code=li; value=value.slice(0,cm.index).trim(); }
+        }
+        if(!cur[key]){ cur[key]=value; cur.f[key]=li; }
+      });
+      if(!fields.length){ const c=parseCalc(tt,li); if(c) cur.calc.push(c); }
+    });
+  });
+  recs.forEach(r=>{ if(!r.diff && r.amount && r.prev) r.diff={won:r.amount.won-r.prev.won, derived:true}; });
+  return recs.filter(r=>r.name);
+}
+
+/* =====================================================================
+   3. 매칭 · 교차검증
+   ===================================================================== */
+function matchRecords(specs, descs){
+  const used=new Set(), items=[];
+  specs.forEach(s=>{
+    let d = descs.find((x,i)=>!used.has(i) && s.code && x.code && x.code===s.code && sim(s.name,x.name)>=0.5);
+    if(!d){ let best=-1,bi=-1; descs.forEach((x,i)=>{ if(used.has(i)) return; const v=sim(s.name,x.name); if(v>best){best=v;bi=i;} }); if(best>=0.6) d=descs[bi]; }
+    if(d) used.add(descs.indexOf(d));
+    items.push({spec:s, desc:d||null});
+  });
+  descs.forEach((d,i)=>{ if(!used.has(i)) items.push({spec:null, desc:d}); });
+  return items.map((it,i)=>{ const r=it.spec||it.desc;
+    return {...it, idx:i, key:(r.code||'')+'|'+norm(it.spec?it.spec.name:it.desc.name), name:r.name, code:r.code, dept:r.dept||(it.desc&&it.desc.dept)||'미상', policy:r.policy||(it.desc&&it.desc.policy)||'미상', issues:[]}; });
+}
+function validateItem(it){
+  const s=it.spec, d=it.desc;
+  // 오류 ID = 사업키|유형|오류제목 (순번을 쓰지 않아 검증 규칙이 늘어도 저장된 메모가 다른 항목에 붙지 않음)
+  const add=(type,sev,o)=>{ it.issues.push({id:`${it.key}|${type}|${o.title}`, item:it, type, sev, marks:{spec:[],desc:[]}, diffWon:null, ...o}); };
+  if(!s||!d){
+    add('TEXT','severe',{title: !d?'설명서에 해당 사업 없음':'명세서에 해당 사업 없음',
+      specText: s?`${s.name}`:'(기재 없음)', descText: d?`${d.name}`:'(기재 없음)',
+      reason: '한쪽 문서에서만 확인되는 세부사업 — 누락 또는 사업명·코드 변경 여부 확인',
+      marks:{spec:s?[{line:s.f.name||0,term:s.name}]:[], desc:d?[{line:d.f.name||0,term:d.name}]:[]}});
+    return finish(it);
+  }
+  /* 4) 사업명 · 코드 · 편성목 */
+  if(norm(s.name)!==norm(d.name)){
+    const [a,b]=strDiff(s.name,d.name);
+    add('TEXT','warn',{title:'사업명 표기 상이', specText:s.name, descText:d.name, reason:`‘${a}’ ↔ ‘${b}’ 표기 상이 (오탈자 의심)`,
+      marks:{spec:[{line:s.f.name,term:s.name}], desc:[{line:d.f.name,term:d.name}]}});
+  }
+  if(s.code && d.code && s.code!==d.code){
+    add('TEXT','warn',{title:'세부사업 코드 상이', specText:`코드 ${s.code}`, descText:`코드 ${d.code}`, reason:'세부사업 코드가 다름 — 사업명 기준으로 자동 매칭됨',
+      marks:{spec:[{line:s.f.code,term:s.code}], desc:[{line:d.f.code,term:d.code}]}});
+  }
+  if(s.mok && d.mok && norm(s.mok)!==norm(d.mok)){
+    add('TEXT','severe',{title:'편성목 불일치', specText:`편성목 ${s.mok}`, descText:`편성목 ${d.mok}`, reason:`‘${s.mok}’ ↔ ‘${d.mok}’ — 예산 성질별 분류(목) 확인 필요`,
+      marks:{spec:[{line:s.f.mok,term:s.mok}], desc:[{line:d.f.mok,term:d.mok}]}});
+  }
+  /* 1)·2) 예산액 · 단위 */
+  if(s.amount && d.amount && Math.abs(s.amount.won-d.amount.won)>999){
+    const r = d.amount.won/s.amount.won, u=isUnitRatio(r);
+    const mk={spec:[{line:s.amount.line,term:s.amount.rawNum}], desc:[{line:d.amount.line,term:d.amount.rawNum}]};
+    if(u){
+      const lab = u>=1 ? `${fmt(u)}배 큼` : `1/${fmt(1/u)}로 작음`;
+      add('UNIT','warn',{title:'금액 단위 혼용', specText:`예산액 ${s.amount.rawNum}${s.amount.unit}`, descText:`총사업비 ${d.amount.rawNum}${d.amount.unit}`,
+        reason:`설명서 금액이 ${lab} — 원·천원·백만원 단위 혼용으로 인한 자릿수 오류 추정`, marks:mk});
+    } else {
+      const diff=d.amount.won-s.amount.won;
+      add('AMOUNT','severe',{title:'예산액 불일치', specText:`예산액 ${fmtK(s.amount.won)}`, descText:`총사업비 ${fmtK(d.amount.won)}`,
+        reason:`차액 ${fmtK(diff)} (설명서 − 명세서)`, diffWon:Math.abs(diff), marks:mk});
+    }
+  }
+  const pd = (s.prev&&d.prev) ? d.prev.won-s.prev.won : 0;
+  const dd = (s.diff&&d.diff) ? d.diff.won-s.diff.won : 0;
+  const unitLike = s.prev&&d.prev&&s.prev.won && isUnitRatio(d.prev.won/s.prev.won);
+  // 예산액 차이로 이미 설명되는 증감액 차이는 중복 보고하지 않는다 (증감액 = 예산액 − 전년도)
+  const amtDiff = (s.amount&&d.amount&&s.amount.won&&!isUnitRatio(d.amount.won/s.amount.won)) ? d.amount.won-s.amount.won : 0;
+  const flagPrev = Math.abs(pd)>999, flagDiff = Math.abs(dd)>999 && (flagPrev || Math.abs(dd-(amtDiff-pd))>999);
+  if(!unitLike && (flagPrev || flagDiff)){
+    const mk={spec:[],desc:[]};
+    if(flagPrev){ mk.spec.push({line:s.prev.line,term:s.prev.rawNum}); mk.desc.push({line:d.prev.line,term:d.prev.rawNum}); }
+    if(flagDiff){ if(!s.diff.derived) mk.spec.push({line:s.diff.line,term:s.diff.rawNum}); if(!d.diff.derived) mk.desc.push({line:d.diff.line,term:d.diff.rawNum}); }
+    add('AMOUNT','severe',{title:'전년도 예산액·증감액 불일치',
+      specText:`전년 ${fmtK(s.prev&&s.prev.won)} / 증감 ${fmtK(s.diff&&s.diff.won)}`, descText:`전년 ${fmtK(d.prev&&d.prev.won)} / 증감 ${fmtK(d.diff&&d.diff.won)}`,
+      reason:[flagPrev?`전년도 예산액 차이 ${fmtK(pd)}`:'', flagDiff?`증감액 차이 ${fmtK(dd)}`:''].filter(Boolean).join(' · '),
+      diffWon:Math.max(Math.abs(pd),Math.abs(dd)), marks:mk});
+  }
+  /* 3) 산출기초 계산 */
+  ['spec','desc'].forEach(k=>{
+    const r=it[k]; if(!r.calc.length) return;
+    const probs=[], mk=[]; let diffWon=0;
+    r.calc.forEach(c=>{ if(Math.abs(c.computed-c.stated)>999){
+      probs.push(`${c.name}: ${[fmt(c.price)+'원',...c.factors.map(f=>fmt(f.n)+f.u)].join(' × ')} = ${fmt(c.computed)}원인데 ${fmt(c.stated)}원으로 표기`);
+      mk.push({line:c.line, term:c.totalRaw}); diffWon=Math.max(diffWon,Math.abs(c.computed-c.stated)); }});
+    if(r.amount){
+      const sum=r.calc.reduce((a,c)=>a+c.stated,0);
+      if(Math.abs(sum-r.amount.won)>1000*r.calc.length && !isUnitRatio(r.amount.won/sum)){
+        probs.push(`산출내역 합계 ${fmtK(sum)} ≠ 표기 총액 ${fmtK(r.amount.won)}`);
+        mk.push({line:r.amount.line, term:r.amount.rawNum}); diffWon=Math.max(diffWon,Math.abs(sum-r.amount.won));
+      }
+    }
+    if(probs.length){
+      const nm=k==='spec'?'명세서':'설명서';
+      add('CALC','severe',{title:`${nm} 산출기초 계산 오류`,
+        specText: k==='spec'? `산출 ${fmtK(r.calc.reduce((a,c)=>a+c.computed,0))} (재계산)` : '이상 없음',
+        descText: k==='desc'? `산출 ${fmtK(r.calc.reduce((a,c)=>a+c.computed,0))} (재계산)` : '이상 없음',
+        reason: `[${nm}] `+probs.join(' / '), diffWon, marks:{spec:k==='spec'?mk:[], desc:k==='desc'?mk:[]}});
+    }
+  });
+  /* 2) 수량 단위 */
+  const probs=[], mk={spec:[],desc:[]}, st=[], dt=[];
+  s.calc.forEach((c,i)=>{
+    const o = d.calc.find(x=>norm(x.name)===norm(c.name)) || (s.calc.length===d.calc.length ? d.calc[i] : null); if(!o) return;
+    const A=[...c.factors].sort((a,b)=>a.n-b.n), B=[...o.factors].sort((a,b)=>a.n-b.n);
+    if(A.length!==B.length) return;
+    const bad = A.some((f,j)=>f.n===B[j].n && norm(f.u)!==norm(B[j].u));
+    if(bad){
+      probs.push(`${c.name}: ${c.factors.map(f=>fmt(f.n)+f.u).join('×')} ↔ ${o.factors.map(f=>fmt(f.n)+f.u).join('×')}`);
+      st.push(`${c.name} ${c.factors.map(f=>fmt(f.n)+f.u).join('×')}`); dt.push(`${o.name} ${o.factors.map(f=>fmt(f.n)+f.u).join('×')}`);
+      mk.spec.push({line:c.line}); mk.desc.push({line:o.line});
+    }
+  });
+  if(probs.length) add('UNIT','warn',{title:'수량 단위 불일치', specText:st.join(' / '), descText:dt.join(' / '), reason:'산출기초 수량 단위 상이 — '+probs.join(' / '), marks:mk});
+  return finish(it);
+}
+function finish(it){
+  it.status = it.issues.some(i=>i.sev==='severe')?'severe' : it.issues.length?'warn':'ok';
+  return it;
+}
+
+/* =====================================================================
+   4. 상태 · 저장소
+   ===================================================================== */
+let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'dept', pdf:{spec:null,desc:null}};
+const charts = {};
+/* 조치 상태·메모 저장소
+   - 공유 모드: config.js에 Supabase가 설정되어 있고, 등록 담당자로 로그인했으며, 업로드한 PDF일 때 → Supabase(actions 표) + 실시간 동기화
+   - 그 밖(미설정·미로그인·샘플 데이터) → 이 브라우저(localStorage)에만 저장 */
+const Store = {
+  sb:null, user:null, member:null, key:'sample', cache:{}, channel:null, ready:false,
+  get configured(){ return !!this.sb; },
+  get shared(){ return !!(this.sb && this.user && this.member && this.key!=='sample'); },
+  init(){
+    const c=window.SB_CONFIG||{};
+    if(c.url && c.anonKey && window.supabase && window.supabase.createClient){
+      try{ this.sb=window.supabase.createClient(c.url, c.anonKey); }catch(e){ console.error(e); this.sb=null; }
+    }
+    if(this.sb){
+      this.sb.auth.onAuthStateChange((ev, session)=>{ setTimeout(()=>this.onAuth(session),0); });
+      this.sb.auth.getSession().then(({data})=>this.onAuth(data&&data.session));
+    }
+    renderAuth();
+  },
+  async onAuth(session){
+    const u=(session&&session.user)||null;
+    if((u&&u.id)===(this.user&&this.user.id) && this.ready) return;
+    this.ready=true; this.user=u; this.member=null;
+    if(u){
+      const {data,error}=await this.sb.from('members').select('name,dept,role').eq('user_id',u.id).maybeSingle();
+      if(error) console.error(error);
+      this.member=data||null;
+      if(!this.member) toast('로그인했지만 등록된 담당자가 아닙니다. 관리자에게 담당자 등록을 요청하세요.',6000);
+    }
+    renderAuth();
+    await this.open(this.key);
+    this.saveRun();
+  },
+  localKey(){ return 'budget-xcheck:'+this.key; },
+  async open(key){
+    this.key=key; this.unsub();
+    if(this.shared){
+      const {data,error}=await this.sb.from('actions').select('*').eq('dataset_hash',key);
+      if(error){ toast('조치 내역을 불러오지 못했습니다: '+error.message,6000); this.cache={}; }
+      else this.cache=Object.fromEntries((data||[]).map(r=>[r.issue_key, rowToAct(r)]));
+      this.channel=this.sb.channel('actions-'+key)
+        .on('postgres_changes',{event:'*',schema:'public',table:'actions',filter:`dataset_hash=eq.${key}`}, p=>{
+          const r=p.new; if(!r||!r.issue_key||r.dataset_hash!==this.key) return;
+          this.cache[r.issue_key]=rowToAct(r); onRemoteAct(r.issue_key, r.updated_by===(this.user&&this.user.id));
+        }).subscribe();
+    } else {
+      try{ this.cache=JSON.parse(localStorage.getItem(this.localKey())||'{}'); }catch(e){ this.cache={}; }
+    }
+    renderAuth(); refreshActsUI();
+  },
+  unsub(){ if(this.channel){ try{ this.sb.removeChannel(this.channel); }catch(e){} this.channel=null; } },
+  all(){ return this.cache; },
+  get(id){ return this.cache[id] || {status:'none', memo:''}; },
+  set(id, patch){
+    const v={...this.get(id), ...patch, at:new Date().toISOString(), by:this.member?this.member.name:''};
+    this.cache[id]=v;
+    if(!this.shared){ localStorage.setItem(this.localKey(), JSON.stringify(this.cache)); return Promise.resolve(true); }
+    return this.sb.from('actions').upsert({dataset_hash:this.key, issue_key:id, status:v.status, memo:v.memo||'',
+        updated_by:this.user.id, updated_by_name:this.member.name, updated_at:v.at})
+      .then(({error})=>{ if(error){ toast('저장하지 못했습니다: '+error.message,6000); return false; } return true; });
+  },
+  /* 업로드 PDF 검증 결과를 이력으로 남김 (PDF 원본은 저장하지 않음) */
+  async saveRun(){
+    if(!this.shared || !S.items.length || S.meta.key!==this.key) return;
+    const m=S.meta, key=this.key;
+    const {error:e1}=await this.sb.from('runs').upsert({dataset_hash:key, label:m.label, spec_name:m.specName, desc_name:m.descName,
+      item_count:S.items.length, issue_count:S.issues.length, severe_count:S.issues.filter(i=>i.sev==='severe').length, updated_at:new Date().toISOString()});
+    if(e1){ console.error(e1); return; }
+    await this.sb.from('issues').delete().eq('dataset_hash',key);
+    if(S.issues.length){
+      const {error:e2}=await this.sb.from('issues').insert(S.issues.map(i=>({dataset_hash:key, issue_key:i.id, dept:i.item.dept, item_name:i.item.name, item_code:i.item.code||'',
+        type:i.type, sev:i.sev, title:i.title, spec_text:i.specText, desc_text:i.descText, reason:i.reason, diff_won:i.diffWon})));
+      if(e2) console.error(e2);
+    }
+  }
+};
+const rowToAct = r => ({status:r.status, memo:r.memo||'', at:r.updated_at, by:r.updated_by_name||''});
+const getActs = () => Store.all();
+const getAct = id => Store.get(id);
+const setAct = (id, patch) => Store.set(id, patch);
+function refreshActsUI(){ if(!S.items.length) return; if($('#modal').classList.contains('on')) renderModal(); else { renderTabs(); renderTable(); } }
+function onRemoteAct(id, mine){
+  if(mine) return;
+  if($('#modal').classList.contains('on')){
+    if(M.issueId===id && document.activeElement!==$('#mMemo')) renderModal();
+  } else { renderTabs(); renderTable(); }
+}
+function renderAuth(){
+  const btn=$('#btnAuth'), mode=$('#syncMode');
+  btn.style.display = Store.configured ? '' : 'none';
+  $('#authLabel').textContent = Store.user ? `${Store.member?Store.member.name:Store.user.email} · 로그아웃` : '담당자 로그인';
+  let txt, color, tip;
+  if(Store.shared){ txt='공유 모드 · 팀과 실시간 공유'; color='#10b981'; tip='조치 상태·메모가 Supabase에 저장되어 등록 담당자끼리 공유됩니다.'; }
+  else if(Store.key==='sample'){ txt='샘플 · 이 브라우저에만 저장'; color='#94a3b8'; tip='샘플 데이터의 조치 메모는 공유되지 않습니다.'; }
+  else if(!Store.configured){ txt='로컬 모드 · 이 브라우저에만 저장'; color='#94a3b8'; tip='config.js에 Supabase가 설정되지 않았습니다.'; }
+  else if(!Store.user){ txt='로그인하면 팀과 공유됩니다'; color='#f59e0b'; tip='지금은 이 브라우저에만 저장됩니다.'; }
+  else { txt='미등록 계정 · 이 브라우저에만 저장'; color='#f59e0b'; tip='members 표에 등록된 담당자만 공유 모드를 쓸 수 있습니다.'; }
+  mode.title=tip;
+  mode.innerHTML=`<span class="dot" style="background:${color};box-shadow:0 0 0 3px ${color}40"></span><span>${txt}</span>`;
+}
+$('#btnAuth').onclick=async()=>{
+  if(Store.user){ await Store.sb.auth.signOut(); toast('로그아웃했습니다.'); return; }
+  $('#lgErr').textContent=''; $('#loginModal').classList.add('on'); setTimeout(()=>$('#lgEmail').focus(),50);
+};
+$('#lgCancel').onclick=()=>$('#loginModal').classList.remove('on');
+$('#loginForm').onsubmit=async e=>{
+  e.preventDefault(); $('#lgSubmit').disabled=true; $('#lgErr').textContent='';
+  const {error}=await Store.sb.auth.signInWithPassword({email:$('#lgEmail').value.trim(), password:$('#lgPw').value});
+  $('#lgSubmit').disabled=false;
+  if(error){ $('#lgErr').textContent = /invalid/i.test(error.message)?'이메일 또는 비밀번호가 맞지 않습니다.':error.message; return; }
+  $('#lgPw').value=''; $('#loginModal').classList.remove('on'); toast('로그인했습니다.');
+};
+async function sha256Hex(buf){
+  const h=await crypto.subtle.digest('SHA-256', buf);
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+/* 두 PDF의 '내용'으로 검증 대상을 구분 → 파일명이 달라도 같은 PDF면 같은 조치 메모를 봄 */
+async function datasetKey(a, b){
+  try{ const [x,y]=await Promise.all([a.arrayBuffer(), b.arrayBuffer()]); return (await sha256Hex(x)).slice(0,32)+'-'+(await sha256Hex(y)).slice(0,32); }
+  catch(e){ return `${a.name}:${a.size}|${b.name}:${b.size}`; }
+}
+
+function runPipeline(specPages, descPages, meta){
+  const specs=parseDoc(specPages,'spec'), descs=parseDoc(descPages,'desc');
+  if(!specs.length || !descs.length) throw new Error(`세부사업을 찾지 못했습니다 (명세서 ${specs.length}건 · 설명서 ${descs.length}건). ‘세부사업:’·‘예산액:’ 같은 항목명이 있는 텍스트 PDF인지 확인해 주세요.`);
+  const items = matchRecords(specs, descs).map(validateItem);
+  const ord={severe:0,warn:1,ok:2};
+  items.sort((a,b)=> ord[a.status]-ord[b.status] || a.dept.localeCompare(b.dept,'ko') || a.idx-b.idx);
+  S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta={...meta, specCount:specs.length, descCount:descs.length};
+  S.filter='all'; S.q=''; $('#q').value='';
+  $('#datasetLabel').textContent = meta.label;
+  renderAll();
+  Store.open(meta.key).then(()=>Store.saveRun());
+  return {specs:specs.length, descs:descs.length, items:items.length, issues:S.issues.length};
+}
+function loadSample(){
+  S.pdf={spec:null,desc:null};
+  const r=runPipeline(mockPages('spec').map(p=>p.map(l=>l.t)), mockPages('desc').map(p=>p.map(l=>l.t)), {key:'sample', label:'샘플 데이터 · 2027년도 본예산안 (20개 세부사업)', source:'sample'});
+  return r;
+}
+
+/* =====================================================================
+   5. 렌더링 : KPI · 차트 · 표
+   ===================================================================== */
+function renderAll(){ renderKpis(); renderCharts(); renderTabs(); renderTable(); }
+
+function renderKpis(){
+  const n=S.items.length, ok=S.items.filter(i=>i.status==='ok').length;
+  const sev=S.issues.filter(i=>i.sev==='severe').length, warn=S.issues.length-sev;
+  const rate = n? ok/n*100 : 0;
+  let money=0, amt=0, calc=0;
+  S.items.forEach(it=>{ const ds=it.issues.filter(i=>i.diffWon); if(ds.length) money+=Math.max(...ds.map(i=>i.diffWon));
+    it.issues.forEach(i=>{ if(i.type==='AMOUNT'&&i.diffWon) amt++; if(i.type==='CALC'&&i.diffWon) calc++; }); });
+  const ic=(bg,fg,path)=>`<i style="background:${bg};color:${fg}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${path}</svg></i>`;
+  $('#kpis').innerHTML = `
+  <div class="card kpi"><div class="lb">${ic('#eef4ff','#2563eb','<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>')}전체 검증 사업 수</div>
+    <div class="v">${fmt(n)}<small>건</small></div>
+    <div class="s">명세서 ${S.meta.specCount}건 · 설명서 ${S.meta.descCount}건 자동 매칭</div></div>
+  <div class="card kpi"><div class="lb">${ic('#e7f8f1','#059669','<path d="M20 6L9 17l-5-5"/>')}검증 일치율</div>
+    <div class="v">${rate.toFixed(1)}<small>%</small></div>
+    <div class="bar"><span style="width:${rate}%"></span></div>
+    <div class="s">정상 통과 <b style="color:var(--ok-ink)">${ok}건</b> · 오류 사업 ${n-ok}건</div></div>
+  <div class="card kpi"><div class="lb">${ic('#fdecea','#dc3b30','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>')}발견된 오류·불일치</div>
+    <div class="v">${fmt(S.issues.length)}<small>건</small></div>
+    <div class="s"><span class="pill p-bad">심각 ${sev}</span><span class="pill p-warn">주의 ${warn}</span></div></div>
+  <div class="card kpi"><div class="lb">${ic('#fff5e0','#d97706','<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')}불일치 예산 총액 규모</div>
+    <div class="v" style="font-size:${money>=1e11?24:28}px">${krw(money)}</div>
+    <div class="s" title="한 사업에서 여러 차액이 나오면 가장 큰 값만 더합니다">금액불일치 ${amt}건 · 산출오류 ${calc}건 · 사업별 최대 차액 합산</div></div>`;
+}
+
+function renderCharts(){
+  if(!window.Chart){ $('#donutLegend').innerHTML='<div class="cap">차트 라이브러리를 불러오지 못했습니다 (인터넷 연결 확인).</div>'; return; }
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.color = '#6b7890';
+  const keys=Object.keys(TYPES), counts=keys.map(k=>S.issues.filter(i=>i.type===k).length), total=counts.reduce((a,b)=>a+b,0);
+  $('#donutTotal').textContent=total;
+  $('#donutLegend').innerHTML = keys.map((k,i)=>`<div class="row" data-t="${k}"><span class="sw" style="background:${TYPES[k].color}"></span><span class="nm">${TYPES[k].label}</span><span class="ct">${counts[i]}건</span><span class="pc">${total?Math.round(counts[i]/total*100):0}%</span></div>`).join('');
+  document.querySelectorAll('#donutLegend .row').forEach(r=>r.onclick=()=>setFilter(r.dataset.t,true));
+  const dData={labels:keys.map(k=>TYPES[k].label), datasets:[{data:counts, backgroundColor:keys.map(k=>TYPES[k].color), borderWidth:3, borderColor:'#fff', hoverOffset:6}]};
+  if(charts.d){ charts.d.data=dData; charts.d.update(); }
+  else charts.d=new Chart($('#chDonut'),{type:'doughnut',data:dData,options:{cutout:'68%',maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>` ${c.label}: ${c.raw}건`}}},
+    onClick:(e,els)=>{ if(els.length) setFilter(keys[els[0].index],true); }}});
+  renderBar();
+}
+function renderBar(){
+  if(!window.Chart) return;
+  const k=S.barKey, groups={};
+  S.items.forEach(it=>{ const g=it[k]||'미상'; groups[g]=groups[g]||{severe:0,warn:0,items:0}; groups[g].items++; it.issues.forEach(i=>groups[g][i.sev]++); });
+  const labels=Object.keys(groups).sort((a,b)=>(groups[b].severe+groups[b].warn)-(groups[a].severe+groups[a].warn) || groups[b].items-groups[a].items);
+  $('#barTitle').textContent = k==='dept'?'부서별 오류 현황':'정책사업별 오류 현황';
+  const data={labels, datasets:[
+    {label:'심각', data:labels.map(l=>groups[l].severe), backgroundColor:'#f0645a', borderRadius:5, maxBarThickness:34},
+    {label:'주의', data:labels.map(l=>groups[l].warn), backgroundColor:'#f5b335', borderRadius:5, maxBarThickness:34}]};
+  const opts={maintainAspectRatio:false, scales:{x:{stacked:true,grid:{display:false},ticks:{autoSkip:false,maxRotation:40,font:{size:11.5}}}, y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:'#eef1f6'}}},
+    plugins:{legend:{position:'top',align:'end',labels:{boxWidth:10,boxHeight:10,useBorderRadius:true,borderRadius:3}},
+      tooltip:{callbacks:{afterBody:(c)=>`검증 사업 ${groups[c[0].label].items}건`}}},
+    onClick:(e,els)=>{ if(els.length){ S.q=labels[els[0].index]; $('#q').value=S.q; S.filter='all'; renderTabs(); renderTable(); document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); } }};
+  if(charts.b){ charts.b.data=data; charts.b.options=opts; charts.b.update(); } else charts.b=new Chart($('#chBar'),{type:'bar',data,options:opts});
+}
+
+function rows(){
+  const out=[];
+  S.items.forEach(it=>{ if(it.issues.length) it.issues.forEach(is=>out.push({it,is})); else out.push({it,is:null}); });
+  return out;
+}
+const FILTERS = [
+  {k:'all',label:'전체 보기',f:()=>true},
+  {k:'err',label:'오류만 보기',f:r=>!!r.is},
+  ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k})),
+  {k:'ok',label:'정상',f:r=>!r.is},
+  {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
+];
+function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
+function renderTabs(){
+  const all=rows();
+  $('#tabs').innerHTML = FILTERS.map(f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`).join('');
+  document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>setFilter(b.dataset.k));
+}
+function visibleRows(){
+  const f=FILTERS.find(x=>x.k===S.filter)||FILTERS[0], q=S.q.trim().toLowerCase();
+  return rows().filter(f.f).filter(r=>!q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q));
+}
+function renderTable(){
+  const vr=visibleRows(); S.visible=vr;
+  if(!vr.length){ $('#tbody').innerHTML=`<tr><td colspan="8" class="empty">조건에 맞는 항목이 없습니다.</td></tr>`; }
+  else $('#tbody').innerHTML = vr.map((r,i)=>{
+    const {it,is}=r, sev=is?is.sev:'ok', a=is?getAct(is.id):null;
+    return `<tr class="sev-${sev}" data-i="${i}">
+      <td><span class="badge ${SEV[sev].cls}">${SEV[sev].label}</span></td>
+      <td>${esc(it.dept)}</td>
+      <td class="nm"><b>${esc(it.name)}</b><small>${esc(it.code||'')} · ${esc(it.policy)}</small></td>
+      <td>${is?`<span class="type"><i style="background:${TYPES[is.type].color}"></i>${TYPES[is.type].label}</span><div style="font-size:11.5px;color:var(--muted)">${esc(is.title)}</div>`:'<span style="color:var(--muted)">—</span>'}</td>
+      <td class="val mono">${is?esc(is.specText):esc(it.spec&&it.spec.amount?'예산액 '+fmtK(it.spec.amount.won):'')}</td>
+      <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?'총사업비 '+fmtK(it.desc.amount.won):'')}</td>
+      <td class="reason">${is?esc(is.reason):'<span style="color:var(--ok-ink)">두 문서 기재 내용 일치</span>'}</td>
+      <td>${is?`<select class="act-sel s-${a.status}" data-id="${esc(is.id)}">${ACTIONS.map(x=>`<option value="${x.v}" ${a.status===x.v?'selected':''}>${x.label}</option>`).join('')}</select>${a.memo?'<span class="memo-dot" title="'+esc(a.memo)+'">✎</span>':''}`:''}</td>
+    </tr>`; }).join('');
+  document.querySelectorAll('#tbody tr[data-i]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('select')) return; openModal(+tr.dataset.i); });
+  document.querySelectorAll('#tbody .act-sel').forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ setAct(sel.dataset.id,{status:sel.value}); sel.className='act-sel s-'+sel.value; renderFoot(); renderTabs(); }; });
+  renderFoot();
+}
+function renderFoot(){
+  const acts=getActs(), cnt={none:0,checking:0,fixed:0,nofix:0};
+  S.issues.forEach(i=>cnt[(acts[i.id]||{}).status||'none']++);
+  const done=cnt.fixed+cnt.nofix, n=S.issues.length;
+  $('#tfoot').innerHTML = `<b style="color:var(--text)">조치 현황</b>
+    <span class="pill p-gray">미조치 ${cnt.none}</span><span class="pill p-blue">확인중 ${cnt.checking}</span><span class="pill p-ok">수정완료 ${cnt.fixed}</span><span class="pill p-gray">수정불요 ${cnt.nofix}</span>
+    <span style="margin-left:auto">조치 완료율 <b style="color:var(--text)">${n?Math.round(done/n*100):0}%</b> · 표시 ${S.visible?S.visible.length:0}행</span>`;
+}
+
+/* =====================================================================
+   6. 원문 대조 모달
+   ===================================================================== */
+let M = {i:0, issueId:null, pdfMode:false};
+function openModal(i, issueId){
+  const r=S.visible[i]; if(!r) return;
+  M.i=i; M.issueId = issueId || (r.is&&r.is.id) || null;
+  renderModal(); $('#modal').classList.add('on'); document.body.style.overflow='hidden';
+}
+function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTable(); }
+function renderLines(rec, marks){
+  if(!rec) return '<div class="missing">이 문서에서 해당 세부사업을 찾지 못했습니다.</div>';
+  return rec.lines.map((ln,li)=>{
+    const ms=marks.filter(m=>m.line===li);
+    let html=esc(ln), cls='';
+    ms.forEach(m=>{
+      if(m.term){ const idx=ln.indexOf(m.term);
+        if(idx>=0){ html = esc(ln.slice(0,idx))+`<mark class="m-${m.sev}">${esc(m.term)}</mark>`+esc(ln.slice(idx+m.term.length)); cls=cls||''; }
+        else cls='hl-'+m.sev; }
+      else { cls='hl-'+m.sev; html=`<mark class="m-${m.sev}">${esc(ln)}</mark>`; }
+    });
+    const brk = li>0 && rec.linePages[li]!==rec.linePages[li-1];
+    return `<div class="ln ${cls} ${brk?'pgbrk':''}"><em>${brk?'p'+rec.linePages[li]:li+1}</em><span>${html}</span></div>`;
+  }).join('');
+}
+function renderModal(){
+  const r=S.visible[M.i], it=r.it, cur=it.issues.find(x=>x.id===M.issueId);
+  $('#mTitle').innerHTML = `<span class="badge ${SEV[it.status].cls}">${SEV[it.status].label}</span>${esc(it.name)}<span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(it.code||'')}</span>`;
+  $('#mMeta').textContent = `${it.dept} · ${it.policy}${it.spec&&it.spec.unit?' · '+it.spec.unit:''}  —  ${M.i+1} / ${S.visible.length}`;
+  $('#mSpecPg').textContent = it.spec?`p.${it.spec.page}`:''; $('#mDescPg').textContent = it.desc?`p.${it.desc.page}`:'';
+  $('#mIssues').innerHTML = it.issues.length ? it.issues.map(is=>`<button class="ichip ${is.id===M.issueId?'on':''}" data-id="${esc(is.id)}"><b><span class="badge ${SEV[is.sev].cls}">${SEV[is.sev].label}</span><i style="width:8px;height:8px;border-radius:2px;background:${TYPES[is.type].color}"></i>${esc(is.title)}</b><span>${esc(is.reason)}</span></button>`).join('')
+    : `<div class="ichip on"><b><span class="badge b-ok">정상</span>두 문서의 사업명·코드·편성목·금액·산출기초가 모두 일치합니다.</b></div>`;
+  document.querySelectorAll('#mIssues .ichip[data-id]').forEach(b=>b.onclick=()=>{ M.issueId=b.dataset.id; renderModal(); });
+  const marks={spec:[],desc:[]};
+  it.issues.forEach(is=>['spec','desc'].forEach(k=>is.marks[k].forEach(m=>marks[k].push({...m, sev: is.id===M.issueId ? 'severe' : 'warn'}))));
+  // 선택한 오류는 진하게(코랄), 같은 사업의 다른 오류는 앰버로 표시
+  ['spec','desc'].forEach(k=>marks[k].sort((a,b)=>(a.sev==='severe')-(b.sev==='severe')));
+  $('#mSpec').innerHTML = renderLines(it.spec, marks.spec);
+  $('#mDesc').innerHTML = renderLines(it.desc, marks.desc);
+  setTimeout(()=>['#mSpec','#mDesc'].forEach(s=>{ const m=document.querySelector(s+' mark.m-severe')||document.querySelector(s+' mark'); if(m) m.scrollIntoView({block:'center'}); }),0);
+  const hasPdf = !!(S.pdf.spec||S.pdf.desc);
+  $('#mPdfToggle').style.display = hasPdf?'':'none';
+  $('#mPdfToggle').textContent = M.pdfMode?'텍스트 대조 보기':'PDF 원본 페이지 보기';
+  $('#mCompare').classList.toggle('pdfmode', hasPdf && M.pdfMode);
+  if(hasPdf && M.pdfMode){ renderPdfPage('spec', it.spec, '#mSpecPdf'); renderPdfPage('desc', it.desc, '#mDescPdf'); }
+  // 사이드 패널
+  const rec=it.spec||it.desc, sd=it.spec, dd=it.desc;
+  let side = `<div class="box"><h4>사업 정보</h4><dl class="kv">
+    <dt>소관부서</dt><dd>${esc(it.dept)}</dd><dt>정책사업</dt><dd>${esc(rec.policy||'-')}</dd><dt>단위사업</dt><dd>${esc(rec.unit||'-')}</dd>
+    <dt>명세서 예산액</dt><dd>${sd&&sd.amount?fmtK(sd.amount.won):'-'}</dd><dt>설명서 총사업비</dt><dd>${dd&&dd.amount?fmtK(dd.amount.won):'-'}</dd>
+    <dt>편성목</dt><dd>${esc(sd&&sd.mok||'-')}${dd&&sd&&dd.mok!==sd.mok?' / '+esc(dd.mok):''}</dd></dl></div>`;
+  if(cur){
+    const a=getAct(cur.id);
+    side += `<div class="box"><h4>담당자 조치 · <span style="color:var(--muted);font-weight:600">${esc(cur.title)}</span></h4>
+      <div class="acts">${ACTIONS.map(x=>`<button data-v="${x.v}" class="${a.status===x.v?'on':''}">${x.label}</button>`).join('')}</div>
+      <textarea id="mMemo" placeholder="조치 내용, 부서 회신, 수정 요청 사항 등을 기록하세요">${esc(a.memo)}</textarea>
+      <div class="saved" id="mSaved">${a.at?'마지막 저장 '+new Date(a.at).toLocaleString('ko-KR')+(a.by?' · '+esc(a.by):''):''}</div>
+      <div style="font-size:11.5px;color:var(--muted)">${Store.shared?'등록 담당자와 실시간 공유됩니다':'이 브라우저에만 저장됩니다'}</div></div>`;
+  }
+  $('#mSide').innerHTML = side;
+  if(cur){
+    document.querySelectorAll('#mSide .acts button').forEach(b=>b.onclick=()=>{ setAct(cur.id,{status:b.dataset.v}); renderModal(); });
+    const ta=$('#mMemo'); let h; ta.oninput=()=>{ clearTimeout(h); h=setTimeout(()=>{ setAct(cur.id,{memo:ta.value}); $('#mSaved').textContent='저장됨 · '+new Date().toLocaleTimeString('ko-KR'); },400); };
+  }
+}
+async function renderPdfPage(kind, rec, sel){
+  const box=$(sel); box.innerHTML='';
+  const pdf=S.pdf[kind]; if(!pdf||!rec){ box.innerHTML='<div class="missing">페이지 없음</div>'; return; }
+  const pages=[...new Set(rec.linePages)];
+  for(const p of pages){
+    const page=await pdf.getPage(p), vp0=page.getViewport({scale:1}), scale=Math.min(2, 1100/vp0.width), vp=page.getViewport({scale});
+    const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height; box.appendChild(c);
+    await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+  }
+}
+function moveModal(d){ const n=S.visible.length; if(!n) return; M.i=(M.i+d+n)%n; const r=S.visible[M.i]; M.issueId=r.is?r.is.id:null; renderModal(); }
+$('#mClose').onclick=closeModal; $('#mPrev').onclick=()=>moveModal(-1); $('#mNext').onclick=()=>moveModal(1);
+$('#mPdfToggle').onclick=()=>{ M.pdfMode=!M.pdfMode; renderModal(); };
+$('#modal').onclick=e=>{ if(e.target.id==='modal') closeModal(); };
+document.addEventListener('keydown',e=>{ if(!$('#modal').classList.contains('on')) return; if(e.target.tagName==='TEXTAREA') return;
+  if(e.key==='Escape') closeModal(); if(e.key==='ArrowLeft') moveModal(-1); if(e.key==='ArrowRight') moveModal(1); });
+
+/* =====================================================================
+   7. PDF 업로드 · 텍스트 추출 (pdf.js, 브라우저 내 처리)
+   ===================================================================== */
+const files={spec:null, desc:null};
+function bindDrop(id, kind){
+  const el=$(id), input=el.querySelector('input'), small=el.querySelector('small');
+  const set=f=>{ if(f && !/\.pdf$/i.test(f.name) && f.type!=='application/pdf'){ toast('PDF 파일만 올릴 수 있습니다.'); return; }
+    files[kind]=f||null; el.classList.toggle('has',!!f); small.textContent = f ? `${f.name} · ${(f.size/1024).toFixed(0)}KB` : small.dataset.ph; $('#btnRun').disabled=!(files.spec&&files.desc); };
+  input.onchange=()=>set(input.files[0]);
+  el.querySelector('.x').onclick=e=>{ e.preventDefault(); e.stopPropagation(); input.value=''; set(null); };
+  ['dragenter','dragover'].forEach(ev=>el.addEventListener(ev,e=>{ e.preventDefault(); el.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev=>el.addEventListener(ev,e=>{ e.preventDefault(); el.classList.remove('over'); }));
+  el.addEventListener('drop',e=>set(e.dataTransfer.files[0]));
+}
+bindDrop('#dropSpec','spec'); bindDrop('#dropDesc','desc');
+
+function groupLines(items){
+  const rows=[];
+  items.filter(it=>it.str && it.str.trim()).forEach(it=>{
+    const x=it.transform[4], y=it.transform[5], h=Math.abs(it.transform[3])||it.height||10;
+    let row=rows.find(r=>Math.abs(r.y-y)<=Math.max(2,h*0.45));
+    if(!row){ row={y,h,items:[]}; rows.push(row); }
+    row.items.push({x, w:it.width, s:it.str});
+  });
+  rows.sort((a,b)=>b.y-a.y);
+  return rows.map(r=>{ r.items.sort((a,b)=>a.x-b.x); let out='', end=null;
+    r.items.forEach(it=>{ if(end!==null){ const gap=it.x-end; if(gap>r.h*1.2) out+='   '; else if(gap>r.h*0.15 && !/\s$/.test(out) && !/^\s/.test(it.s)) out+=' '; } out+=it.s; end=it.x+it.w; });
+    return out.replace(/\s+$/,''); });
+}
+async function extractPdf(file){
+  if(!window.pdfjsLib) throw new Error('PDF 엔진(pdf.js)을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+  const data=new Uint8Array(await file.arrayBuffer());
+  const pdf=await pdfjsLib.getDocument({data, cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/', cMapPacked:true,
+    standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;
+  const pages=[];
+  for(let p=1;p<=pdf.numPages;p++){ loading(true,`${file.name} 텍스트 추출 중… (${p}/${pdf.numPages}쪽)`); const tc=await (await pdf.getPage(p)).getTextContent(); pages.push(groupLines(tc.items)); }
+  return {pdf, pages};
+}
+async function runFromFiles(specFile, descFile){
+  loading(true,'PDF를 읽는 중…');
+  try{
+    const a=await extractPdf(specFile), b=await extractPdf(descFile);
+    const textLen = arr => arr.pages.flat().join('').trim().length;
+    if(!textLen(a)||!textLen(b)) throw new Error('PDF에서 텍스트를 찾지 못했습니다. 스캔 이미지 PDF라면 OCR(텍스트 인식) 처리 후 다시 올려 주세요.');
+    loading(true,'교차 검증 중…');
+    const prevPdf=S.pdf; S.pdf={spec:a.pdf, desc:b.pdf};
+    const key=await datasetKey(specFile, descFile);
+    let r; try{ r=runPipeline(a.pages, b.pages, {key, label:`${specFile.name} × ${descFile.name}`, specName:specFile.name, descName:descFile.name, source:'upload'}); }
+    catch(e){ S.pdf=prevPdf; throw e; }
+    toast(`검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, 4000);
+    return r;
+  }catch(e){ console.error(e); toast(e.message||String(e), 6000); throw e; }
+  finally{ loading(false); }
+}
+$('#btnRun').onclick=()=>{ if(!(files.spec&&files.desc)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
+$('#btnSample').onclick=()=>{ loadSample(); toast('샘플 데이터(20개 세부사업)로 검증 결과를 표시했습니다.'); };
+$('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
+document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; renderBar(); });
+
+/* =====================================================================
+   8. 내보내기 : 엑셀 · CSV · 인쇄 리포트
+   ===================================================================== */
+function exportRows(){
+  const acts=getActs();
+  return S.issues.map((is,i)=>{ const a=acts[is.id]||{}; return {
+    '번호':i+1, '심각도':SEV[is.sev].label, '소관부서':is.item.dept, '정책사업':is.item.policy, '세부사업명':is.item.name, '사업코드':is.item.code||'',
+    '오류 유형':TYPES[is.type].label, '오류 항목':is.title, '명세서 기재 내용':is.specText, '설명서 기재 내용':is.descText, '차액/상세 사유':is.reason,
+    '차액(원)':is.diffWon||'', '명세서 쪽':is.item.spec?is.item.spec.page:'', '설명서 쪽':is.item.desc?is.item.desc.page:'',
+    '조치 상태':(ACTIONS.find(x=>x.v===(a.status||'none'))||ACTIONS[0]).label, '조치 메모':a.memo||'' }; });
+}
+function deptSummary(){
+  const acts=getActs(), g={};
+  S.items.forEach(it=>{ const d=g[it.dept]=g[it.dept]||{'소관부서':it.dept,'검증 사업':0,'오류 사업':0,'심각':0,'주의':0,'조치 완료':0};
+    d['검증 사업']++; if(it.issues.length) d['오류 사업']++;
+    it.issues.forEach(is=>{ d[is.sev==='severe'?'심각':'주의']++; if(['fixed','nofix'].includes((acts[is.id]||{}).status)) d['조치 완료']++; }); });
+  return Object.values(g).sort((a,b)=>(b['심각']+b['주의'])-(a['심각']+a['주의']));
+}
+const stamp=()=>{ const d=new Date(); return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; };
+function download(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
+$('#btnCsv').onclick=()=>{
+  const rs=exportRows(); if(!rs.length){ toast('내보낼 오류 내역이 없습니다.'); return; }
+  const cols=Object.keys(rs[0]); const q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  const csv='﻿'+[cols.map(q).join(','), ...rs.map(r=>cols.map(c=>q(r[c])).join(','))].join('\r\n');
+  download(new Blob([csv],{type:'text/csv;charset=utf-8'}), `예산안_교차검증_오류내역_${stamp()}.csv`);
+};
+$('#btnXlsx').onclick=()=>{
+  if(!window.XLSX){ toast('엑셀 라이브러리를 불러오지 못해 CSV로 저장합니다.'); $('#btnCsv').click(); return; }
+  const rs=exportRows(); if(!rs.length){ toast('내보낼 오류 내역이 없습니다.'); return; }
+  const wb=XLSX.utils.book_new();
+  const n=S.items.length, ok=S.items.filter(i=>i.status==='ok').length;
+  const sum=[['예산안 교차검증 결과서'],[],['대상',S.meta.label],['작성일시',new Date().toLocaleString('ko-KR')],[],
+    ['전체 검증 사업 수',n],['정상 통과',ok],['검증 일치율(%)',n?+(ok/n*100).toFixed(1):0],['오류·불일치 건수',S.issues.length],
+    ['  심각',S.issues.filter(i=>i.sev==='severe').length],['  주의',S.issues.filter(i=>i.sev==='warn').length],[],
+    ['오류 유형','건수'], ...Object.keys(TYPES).map(k=>[TYPES[k].label, S.issues.filter(i=>i.type===k).length])];
+  const ws0=XLSX.utils.aoa_to_sheet(sum); ws0['!cols']=[{wch:22},{wch:60}];
+  const ws1=XLSX.utils.json_to_sheet(rs); ws1['!cols']=[6,7,14,18,24,10,16,22,30,30,50,14,9,9,18,40].map(w=>({wch:w})); ws1['!autofilter']={ref:ws1['!ref']};
+  const ws2=XLSX.utils.json_to_sheet(deptSummary()); ws2['!cols']=[{wch:18},{wch:10},{wch:10},{wch:8},{wch:8},{wch:10}];
+  XLSX.utils.book_append_sheet(wb,ws0,'요약'); XLSX.utils.book_append_sheet(wb,ws1,'오류내역'); XLSX.utils.book_append_sheet(wb,ws2,'부서별현황');
+  XLSX.writeFile(wb, `예산안_교차검증_결과서_${stamp()}.xlsx`);
+};
+$('#btnPrint').onclick=()=>{
+  const n=S.items.length, ok=S.items.filter(i=>i.status==='ok').length, sev=S.issues.filter(i=>i.sev==='severe').length;
+  const rs=exportRows(), byDept={}; rs.forEach(r=>(byDept[r['소관부서']]=byDept[r['소관부서']]||[]).push(r));
+  $('#printArea').innerHTML = `
+    <h1>예산안 예산명세서·사업설명서 교차검증 결과서</h1>
+    <div class="meta">대상: ${esc(S.meta.label)} · 작성: ${new Date().toLocaleString('ko-KR')}</div>
+    <table><tr><th>전체 검증 사업</th><th>정상 통과</th><th>검증 일치율</th><th>오류·불일치</th><th>심각 / 주의</th></tr>
+      <tr><td class="num">${n}건</td><td class="num">${ok}건</td><td class="num">${n?(ok/n*100).toFixed(1):0}%</td><td class="num">${S.issues.length}건</td><td class="num">${sev} / ${S.issues.length-sev}</td></tr></table>
+    <h2>오류 유형별 현황</h2>
+    <table><tr>${Object.keys(TYPES).map(k=>`<th>${TYPES[k].label}</th>`).join('')}</tr><tr>${Object.keys(TYPES).map(k=>`<td class="num">${S.issues.filter(i=>i.type===k).length}건</td>`).join('')}</tr></table>
+    <h2>부서별 현황</h2>
+    <table><tr>${Object.keys(deptSummary()[0]||{}).map(c=>`<th>${c}</th>`).join('')}</tr>${deptSummary().map(d=>`<tr>${Object.values(d).map((v,i)=>`<td class="${i?'num':''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</table>
+    <h2>부서별 수정 요청 내역</h2>
+    ${Object.entries(byDept).map(([d,list])=>`<h3 style="font-size:10.5pt;margin:12px 0 4px">${esc(d)} (${list.length}건)</h3>
+      <table><thead><tr><th style="width:4%">No</th><th style="width:6%">구분</th><th style="width:14%">세부사업명</th><th style="width:11%">오류 유형</th><th style="width:14%">명세서</th><th style="width:14%">설명서</th><th>상세 사유</th><th style="width:9%">조치</th><th style="width:12%">메모</th></tr></thead>
+      <tbody>${list.map(r=>`<tr><td class="num">${r['번호']}</td><td class="${r['심각도']==='심각'?'sev-s':'sev-w'}">${r['심각도']}</td><td>${esc(r['세부사업명'])}<br><small>${esc(r['사업코드'])}</small></td><td>${esc(r['오류 유형'])}</td><td>${esc(r['명세서 기재 내용'])}</td><td>${esc(r['설명서 기재 내용'])}</td><td>${esc(r['차액/상세 사유'])}</td><td>${esc(r['조치 상태'])}</td><td>${esc(r['조치 메모'])}</td></tr>`).join('')}</tbody></table>`).join('')}
+    <table class="sign" style="width:auto;margin-left:auto;margin-top:18px"><tr><th>담당</th><th>팀장</th><th>과장</th></tr><tr><td></td><td></td><td></td></tr></table>`;
+  setTimeout(()=>window.print(),50);
+};
+
+/* =====================================================================
+   9. 샘플 원문 문서 보기 (?doc=spec | ?doc=desc) — PDF로 저장해 업로드 테스트
+   ===================================================================== */
+function renderDocMode(kind){
+  document.title = kind==='spec'?'샘플_예산명세서':'샘플_사업설명서';
+  document.body.className='docmode';
+  document.body.innerHTML = `<div class="dtool"><b>${kind==='spec'?'샘플 예산명세서':'샘플 사업설명서'}</b><span style="opacity:.75;font-size:13px">인쇄(Ctrl+P) → ‘PDF로 저장’을 선택하면 업로드 테스트용 PDF가 만들어집니다</span>
+    <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="window.print()">PDF로 저장 / 인쇄</button></div>` +
+    mockPages(kind).map(p=>`<section class="page">${p.map(l=>`<div class="l ${l.c||''}">${esc(l.t)}</div>`).join('')}</section>`).join('');
+}
+
+/* 시작 */
+const docParam = new URLSearchParams(location.search).get('doc');
+if(docParam==='spec'||docParam==='desc') renderDocMode(docParam);
+else { Store.init(); loadSample(); }
+window.BudgetXCheck = {S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
+</script>
+</body>
+</html>
