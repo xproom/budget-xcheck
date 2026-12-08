@@ -328,13 +328,13 @@ body.docmode{background:#d9dee7}
       <label class="drop" id="dropSpec">
         <input type="file" accept="application/pdf,.pdf" multiple>
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></div>
-        <div style="min-width:0"><b>예산명세서 PDF<span class="tag">①</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 권이면 함께 선택">끌어다 놓거나 클릭 · 여러 권이면 함께 선택</small></div>
+        <div style="min-width:0"><b>예산안 사업명세서 PDF<span class="tag">①</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 권이면 함께 선택">끌어다 놓거나 클릭 · 여러 권이면 함께 선택</small></div>
         <button class="x" type="button" title="파일 제거">✕</button>
       </label>
       <label class="drop" id="dropDesc">
         <input type="file" accept="application/pdf,.pdf" multiple>
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg></div>
-        <div style="min-width:0"><b>사업설명서 PDF<span class="tag">②</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 개 선택 가능">끌어다 놓거나 클릭 · 여러 개 선택 가능</small></div>
+        <div style="min-width:0"><b>예산안 주요사업설명서 PDF<span class="tag">②</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 개 선택 가능">끌어다 놓거나 클릭 · 여러 개 선택 가능</small></div>
         <button class="x" type="button" title="파일 제거">✕</button>
       </label>
       <div class="run">
@@ -1376,7 +1376,7 @@ function pgLinks(kind, rec, marks){
   return pages.map(p=>pgAnchor(kind, rec, p, hot.has(p)?'cur':'')).join('');
 }
 function pgLabel(rec){ if(!rec) return ''; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
-$('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
+$('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산안 사업명세서와 주요사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
 /* 샘플 원문 PDF 4개로 바로 검증 */
 const SAMPLE_PDFS={spec:['2027_사업명세서_2-1.pdf','2027_사업명세서_2-2.pdf'], desc:['2027_주요사업설명서_2-1.pdf','2027_주요사업설명서_2-2.pdf']};
 async function runSamplePdfs(){
