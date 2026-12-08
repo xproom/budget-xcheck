@@ -909,8 +909,20 @@ function applyResult(items, meta){
   Store.open(meta.key).then(()=>Store.saveRun());
   return {specs:meta.specCount, descs:meta.descCount, items:items.length, issues:S.issues.length};
 }
-function loadSample(){
-  S.pdf={spec:[],desc:[]}; S.pageMap=null;
+/* 샘플: samples/의 실제 원문 PDF 4개를 미리 검증해 둔 결과(sample-result.json)를 바로 띄움.
+   원문 PDF는 모달에서 'PDF 원본 페이지 보기'를 누를 때만 내려받는다. 불러오지 못하면 내장 가상 데이터로 대신함 */
+const SAMPLE_VER='20261208d';
+async function loadSample(){
+  try{
+    const r=await fetch('samples/sample-result.json?v='+SAMPLE_VER); if(!r.ok) throw new Error(r.status);
+    const j=await r.json();
+    j.items.forEach(it=>it.issues.forEach(is=>is.item=it));
+    S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=j.pdfs;
+    return applyResult(j.items, {...j.meta, key:j.key, source:'sample'});
+  }catch(e){ console.warn('샘플 결과를 불러오지 못해 가상 데이터로 표시합니다', e); return loadMockSample(); }
+}
+function loadMockSample(){
+  S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=null;
   const r=runPipeline(mockPages('spec').map(p=>p.map(l=>l.t)), mockPages('desc').map(p=>p.map(l=>l.t)), {key:'sample', label:'샘플 데이터 · 2027년도 본예산안 (20개 세부사업)', source:'sample'});
   return r;
 }
@@ -1066,7 +1078,7 @@ function renderModal(){
   $('#mSpec').innerHTML = renderLines(it.spec, marks.spec);
   $('#mDesc').innerHTML = renderLines(it.desc, marks.desc);
   setTimeout(()=>['#mSpec','#mDesc'].forEach(s=>{ const m=document.querySelector(s+' mark.m-severe')||document.querySelector(s+' mark'); if(m) m.scrollIntoView({block:'center'}); }),0);
-  const hasPdf = !!(S.pdf.spec.length||S.pdf.desc.length);
+  const hasPdf = !!(S.pdf.spec.length||S.pdf.desc.length||S.pdfSrc);
   $('#mPdfToggle').style.display = hasPdf?'':'none';
   $('#mPdfToggle').textContent = M.pdfMode?'텍스트 대조 보기':'PDF 원본 페이지 보기';
   $('#mCompare').classList.toggle('pdfmode', hasPdf && M.pdfMode);
@@ -1091,13 +1103,27 @@ function renderModal(){
     const ta=$('#mMemo'); let h; ta.oninput=()=>{ clearTimeout(h); h=setTimeout(()=>{ setAct(cur.id,{memo:ta.value}); $('#mSaved').textContent='저장됨 · '+new Date().toLocaleTimeString('ko-KR'); },400); };
   }
 }
+/* 샘플 원문 PDF는 처음 볼 때 한 번만 내려받아 둔다 */
+const pdfCache={};
+function samplePdf(kind, fi){
+  const url=S.pdfSrc&&S.pdfSrc[kind]&&S.pdfSrc[kind][fi]; if(!url||!window.pdfjsLib) return null;
+  return pdfCache[url] = pdfCache[url] || pdfjsLib.getDocument({url, cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/', cMapPacked:true,
+    standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/'}).promise;
+}
 async function renderPdfPage(kind, rec, sel){
   const box=$(sel); box.innerHTML='';
-  if(!rec || !S.pdf[kind].length){ box.innerHTML='<div class="missing">페이지 없음</div>'; return; }
+  if(rec && !S.pdf[kind].length && S.pdfSrc){
+    box.innerHTML='<div class="missing">원문 PDF를 불러오는 중… (설명서는 10MB 이상이라 처음 한 번은 시간이 걸립니다)</div>';
+    try{ const fi=rec.file||0, doc=await samplePdf(kind, fi); box.innerHTML=''; const arr=[]; arr[fi]=doc; return renderPdfDoc(arr, kind, rec, box); }
+    catch(e){ box.innerHTML='<div class="missing">원문 PDF를 불러오지 못했습니다.</div>'; return; } }
+  return renderPdfDoc(S.pdf[kind], kind, rec, box);
+}
+async function renderPdfDoc(docs, kind, rec, box){
+  if(!rec || !docs.some(Boolean)){ box.innerHTML='<div class="missing">페이지 없음</div>'; return; }
   // [파일 번호, 쪽] 목록 — 일반 양식에서 여러 파일을 이어 붙였으면 원래 파일·쪽으로 되돌림
   const map=rec.file==null && S.pageMap && S.pageMap[kind];
   const pages=[...new Set(rec.linePages)].map(p=> map ? (map[p-1]||[0,p]) : [rec.file||0, p]);
-  for(const [fi,p] of pages){ const pdf=S.pdf[kind][fi]; if(!pdf||p<1||p>pdf.numPages) continue;
+  for(const [fi,p] of pages){ const pdf=docs[fi]; if(!pdf||p<1||p>pdf.numPages) continue;
     const page=await pdf.getPage(p), vp0=page.getViewport({scale:1}), scale=Math.min(2, 1100/vp0.width), vp=page.getViewport({scale});
     const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height; box.appendChild(c);
     await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
@@ -1162,7 +1188,7 @@ async function runFromFiles(specFiles, descFiles){
     const key=await datasetKey(specFiles, descFiles);
     const names=l=>l.map(f=>f.name).join(', ');
     const base={key, specName:names(specFiles), descName:names(descFiles), source:'upload'};
-    const prevPdf=S.pdf; S.pdf={spec:a.map(x=>x.pdf), desc:b.map(x=>x.pdf)};
+    const prevPdf=S.pdf, prevSrc=S.pdfSrc; S.pdf={spec:a.map(x=>x.pdf), desc:b.map(x=>x.pdf)}; S.pdfSrc=null;
     let r;
     try{
       const BP=window.BusanParser;
@@ -1183,7 +1209,7 @@ async function runFromFiles(specFiles, descFiles){
         const fa=flat(a), fb=flat(b); S.pageMap={spec:fa.map, desc:fb.map};
         r=runPipeline(fa.pages, fb.pages, {...base, label:`${names(specFiles)} × ${names(descFiles)}`});
       }
-    }catch(e){ S.pdf=prevPdf; throw e; }
+    }catch(e){ S.pdf=prevPdf; S.pdfSrc=prevSrc; throw e; }
     if(!(S.meta.warn)) toast(S.meta.doneMsg || `검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, S.meta.doneMsg?8000:4000);
     return r;
   }catch(e){ console.error(e); toast(e.message||String(e), 7000); throw e; }
@@ -1203,7 +1229,7 @@ async function runSamplePdfs(){
   }catch(e){ loading(false); toast(e.message||String(e),6000); throw e; }
 }
 $('#runSamplePdf').onclick=e=>{ e.preventDefault(); runSamplePdfs().catch(()=>{}); };
-$('#btnSample').onclick=()=>{ loadSample(); toast('샘플 데이터(20개 세부사업)로 검증 결과를 표시했습니다.'); };
+$('#btnSample').onclick=async()=>{ await loadSample(); toast(S.meta.key==='sample'?'가상 샘플 데이터(20개 세부사업)로 표시했습니다.':'샘플 원문(2027년도 본예산안 PDF 4개)의 검증 결과를 표시했습니다.'); };
 $('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
 document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; renderBar(); });
 
@@ -1283,7 +1309,7 @@ function renderDocMode(kind){
 const docParam = new URLSearchParams(location.search).get('doc');
 if(docParam==='spec'||docParam==='desc') renderDocMode(docParam);
 else { Store.init(); loadSample(); }
-window.BudgetXCheck = {runSamplePdfs, S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
+window.BudgetXCheck = {runSamplePdfs, loadMockSample, S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
 </script>
 </body>
 </html>
