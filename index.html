@@ -10,6 +10,7 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="config.js?v=20261208"></script>
+<script src="parser-busan.js?v=20261208b"></script>
 <style>
 :root{
   --navy-950:#071430; --navy-900:#0b1d3f; --navy-800:#12295a; --navy-700:#1b3a7a;
@@ -140,7 +141,10 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .grid .val{max-width:210px;color:var(--text-2)}
 .badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:12px;font-weight:700;white-space:nowrap}
 .badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.b-severe{background:var(--bad-bg);color:var(--bad-ink)} .b-warn{background:var(--warn-bg);color:var(--warn-ink)} .b-ok{background:var(--ok-bg);color:var(--ok-ink)}
+.b-severe{background:var(--bad-bg);color:var(--bad-ink)} .b-warn{background:var(--warn-bg);color:var(--warn-ink)} .b-ok{background:var(--ok-bg);color:var(--ok-ink)} .b-skip{background:#eef1f6;color:#64748b}
+.dataset.docwarn{background:rgba(245,179,53,.18);border-color:rgba(245,179,53,.55);color:#ffe2a8;font-weight:600;max-width:100%}
+.dataset.docwarn .dot{background:#f5b335;box-shadow:0 0 0 3px rgba(245,179,53,.3)}
+.note{display:block;font-size:11.5px;color:var(--muted);margin-top:3px}
 .type{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
 .type i{width:8px;height:8px;border-radius:2px;display:inline-block}
 .act-sel{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font-size:12px;background:#fff;max-width:150px}
@@ -299,15 +303,15 @@ body.docmode{background:#d9dee7}
 
     <div class="upload">
       <label class="drop" id="dropSpec">
-        <input type="file" accept="application/pdf,.pdf">
+        <input type="file" accept="application/pdf,.pdf" multiple>
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></div>
-        <div style="min-width:0"><b>예산명세서 PDF<span class="tag">①</span></b><small data-ph="파일을 끌어다 놓거나 클릭하여 선택">파일을 끌어다 놓거나 클릭하여 선택</small></div>
+        <div style="min-width:0"><b>예산명세서 PDF<span class="tag">①</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 권이면 함께 선택">끌어다 놓거나 클릭 · 여러 권이면 함께 선택</small></div>
         <button class="x" type="button" title="파일 제거">✕</button>
       </label>
       <label class="drop" id="dropDesc">
-        <input type="file" accept="application/pdf,.pdf">
+        <input type="file" accept="application/pdf,.pdf" multiple>
         <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="#cfe0ff" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h7M9 11h5"/></svg></div>
-        <div style="min-width:0"><b>사업설명서 PDF<span class="tag">②</span></b><small data-ph="파일을 끌어다 놓거나 클릭하여 선택">파일을 끌어다 놓거나 클릭하여 선택</small></div>
+        <div style="min-width:0"><b>사업설명서 PDF<span class="tag">②</span></b><small data-ph="끌어다 놓거나 클릭 · 여러 개 선택 가능">끌어다 놓거나 클릭 · 여러 개 선택 가능</small></div>
         <button class="x" type="button" title="파일 제거">✕</button>
       </label>
       <div class="run">
@@ -317,6 +321,7 @@ body.docmode{background:#d9dee7}
     </div>
     <div class="hint">
       <span class="dataset"><span class="dot"></span><span id="datasetLabel">샘플 데이터</span></span>
+      <span class="dataset docwarn" id="docWarn" hidden><span class="dot"></span><span></span></span>
       <span class="dataset" id="syncMode" title=""><span class="dot" style="background:#94a3b8;box-shadow:none"></span><span>로컬 모드</span></span>
       <span>샘플 원문: <a href="?doc=spec" target="_blank">예산명세서</a> · <a href="?doc=desc" target="_blank">사업설명서</a> (열어서 PDF로 저장하면 업로드 테스트용으로 쓸 수 있습니다)</span>
     </div>
@@ -419,7 +424,7 @@ const TYPES = {
   CALC:{label:'산출기초 계산 오류', color:'#6d5dfc', tab:'산출기초 오류'},
   TEXT:{label:'사업내용·목 불일치', color:'#2b8fd6', tab:'사업명·목 불일치'}
 };
-const SEV = {severe:{label:'심각', cls:'b-severe'}, warn:{label:'주의', cls:'b-warn'}, ok:{label:'정상', cls:'b-ok'}};
+const SEV = {severe:{label:'심각', cls:'b-severe'}, warn:{label:'주의', cls:'b-warn'}, ok:{label:'정상', cls:'b-ok'}, skip:{label:'제외', cls:'b-skip'}};
 const ACTIONS = [{v:'none',label:'미조치'},{v:'checking',label:'확인중'},{v:'fixed',label:'수정완료'},{v:'nofix',label:'단순표기오류(수정불요)'}];
 const UNIT_F = {'원':1,'천원':1e3,'백만원':1e6};
 const $ = s => document.querySelector(s);
@@ -758,7 +763,7 @@ function finish(it){
 /* =====================================================================
    4. 상태 · 저장소
    ===================================================================== */
-let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'dept', pdf:{spec:null,desc:null}};
+let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'dept', pdf:{spec:[],desc:[]}};
 const charts = {};
 /* 조치 상태·메모 저장소
    - 공유 모드: config.js에 Supabase가 설정되어 있고, 등록 담당자로 로그인했으며, 업로드한 PDF일 때 → Supabase(actions 표) + 실시간 동기화
@@ -877,25 +882,35 @@ async function sha256Hex(buf){
 }
 /* 두 PDF의 '내용'으로 검증 대상을 구분 → 파일명이 달라도 같은 PDF면 같은 조치 메모를 봄 */
 async function datasetKey(a, b){
-  try{ const [x,y]=await Promise.all([a.arrayBuffer(), b.arrayBuffer()]); return (await sha256Hex(x)).slice(0,32)+'-'+(await sha256Hex(y)).slice(0,32); }
-  catch(e){ return `${a.name}:${a.size}|${b.name}:${b.size}`; }
+  // a, b: 파일 배열 (명세서가 여러 권이면 각 파일 해시를 이어 다시 해시)
+  const one = async list => {
+    const hs = await Promise.all(list.map(async f=>(await sha256Hex(await f.arrayBuffer())).slice(0,32)));
+    return hs.length===1 ? hs[0] : (await sha256Hex(new TextEncoder().encode(hs.join('|')))).slice(0,32);
+  };
+  try{ return (await one(a))+'-'+(await one(b)); }
+  catch(e){ const n=l=>l.map(f=>`${f.name}:${f.size}`).join(','); return `${n(a)}|${n(b)}`; }
 }
 
 function runPipeline(specPages, descPages, meta){
   const specs=parseDoc(specPages,'spec'), descs=parseDoc(descPages,'desc');
-  if(!specs.length || !descs.length) throw new Error(`세부사업을 찾지 못했습니다 (명세서 ${specs.length}건 · 설명서 ${descs.length}건). ‘세부사업:’·‘예산액:’ 같은 항목명이 있는 텍스트 PDF인지 확인해 주세요.`);
+  if(!specs.length || !descs.length) throw new Error(`세부사업을 찾지 못했습니다 (명세서 ${specs.length}건 · 설명서 ${descs.length}건). 부산교육청 ‘사업명세서’와 ‘주요사업설명서’ PDF인지, ①·② 칸에 맞게 올렸는지 확인해 주세요.`);
   const items = matchRecords(specs, descs).map(validateItem);
-  const ord={severe:0,warn:1,ok:2};
+  return applyResult(items, {...meta, specCount:specs.length, descCount:descs.length});
+}
+/* 검증 결과(사업 목록)를 화면·저장소에 반영 — 일반 양식·부산 양식 공통 */
+function applyResult(items, meta){
+  const ord={severe:0,warn:1,ok:2,skip:3};
   items.sort((a,b)=> ord[a.status]-ord[b.status] || a.dept.localeCompare(b.dept,'ko') || a.idx-b.idx);
-  S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta={...meta, specCount:specs.length, descCount:descs.length};
+  S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta=meta;
   S.filter='all'; S.q=''; $('#q').value='';
   $('#datasetLabel').textContent = meta.label;
+  const w=$('#docWarn'); w.hidden=!meta.warn; w.title=meta.warn||''; w.querySelector('span:last-child').textContent=meta.warn||'';
   renderAll();
   Store.open(meta.key).then(()=>Store.saveRun());
-  return {specs:specs.length, descs:descs.length, items:items.length, issues:S.issues.length};
+  return {specs:meta.specCount, descs:meta.descCount, items:items.length, issues:S.issues.length};
 }
 function loadSample(){
-  S.pdf={spec:null,desc:null};
+  S.pdf={spec:[],desc:[]}; S.pageMap=null;
   const r=runPipeline(mockPages('spec').map(p=>p.map(l=>l.t)), mockPages('desc').map(p=>p.map(l=>l.t)), {key:'sample', label:'샘플 데이터 · 2027년도 본예산안 (20개 세부사업)', source:'sample'});
   return r;
 }
@@ -906,7 +921,7 @@ function loadSample(){
 function renderAll(){ renderKpis(); renderCharts(); renderTabs(); renderTable(); }
 
 function renderKpis(){
-  const n=S.items.length, ok=S.items.filter(i=>i.status==='ok').length;
+  const skip=S.items.filter(i=>i.status==='skip').length, n=S.items.length-skip, ok=S.items.filter(i=>i.status==='ok').length;
   const sev=S.issues.filter(i=>i.sev==='severe').length, warn=S.issues.length-sev;
   const rate = n? ok/n*100 : 0;
   let money=0, amt=0, calc=0;
@@ -916,7 +931,7 @@ function renderKpis(){
   $('#kpis').innerHTML = `
   <div class="card kpi"><div class="lb">${ic('#eef4ff','#2563eb','<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>')}전체 검증 사업 수</div>
     <div class="v">${fmt(n)}<small>건</small></div>
-    <div class="s">명세서 ${S.meta.specCount}건 · 설명서 ${S.meta.descCount}건 자동 매칭</div></div>
+    <div class="s">명세서 ${S.meta.specCount}건 · 설명서 ${S.meta.descCount}건 자동 매칭${skip?` · 비교 제외 ${skip}건`:''}</div></div>
   <div class="card kpi"><div class="lb">${ic('#e7f8f1','#059669','<path d="M20 6L9 17l-5-5"/>')}검증 일치율</div>
     <div class="v">${rate.toFixed(1)}<small>%</small></div>
     <div class="bar"><span style="width:${rate}%"></span></div>
@@ -968,7 +983,8 @@ const FILTERS = [
   {k:'all',label:'전체 보기',f:()=>true},
   {k:'err',label:'오류만 보기',f:r=>!!r.is},
   ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k})),
-  {k:'ok',label:'정상',f:r=>!r.is},
+  {k:'ok',label:'정상',f:r=>!r.is && r.it.status==='ok'},
+  {k:'skip',label:'비교 제외',f:r=>r.it.status==='skip'},
   {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
 ];
 function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -985,15 +1001,15 @@ function renderTable(){
   const vr=visibleRows(); S.visible=vr;
   if(!vr.length){ $('#tbody').innerHTML=`<tr><td colspan="8" class="empty">조건에 맞는 항목이 없습니다.</td></tr>`; }
   else $('#tbody').innerHTML = vr.map((r,i)=>{
-    const {it,is}=r, sev=is?is.sev:'ok', a=is?getAct(is.id):null;
+    const {it,is}=r, sev=is?is.sev:(it.status==='skip'?'skip':'ok'), a=is?getAct(is.id):null;
     return `<tr class="sev-${sev}" data-i="${i}">
       <td><span class="badge ${SEV[sev].cls}">${SEV[sev].label}</span></td>
       <td>${esc(it.dept)}</td>
       <td class="nm"><b>${esc(it.name)}</b><small>${esc(it.code||'')} · ${esc(it.policy)}</small></td>
       <td>${is?`<span class="type"><i style="background:${TYPES[is.type].color}"></i>${TYPES[is.type].label}</span><div style="font-size:11.5px;color:var(--muted)">${esc(is.title)}</div>`:'<span style="color:var(--muted)">—</span>'}</td>
       <td class="val mono">${is?esc(is.specText):esc(it.spec&&it.spec.amount?'예산액 '+fmtK(it.spec.amount.won):'')}</td>
-      <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?'총사업비 '+fmtK(it.desc.amount.won):'')}</td>
-      <td class="reason">${is?esc(is.reason):'<span style="color:var(--ok-ink)">두 문서 기재 내용 일치</span>'}</td>
+      <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?(S.meta.busan?'예산안 ':'총사업비 ')+fmtK(it.desc.amount.won):'')}</td>
+      <td class="reason">${is?esc(is.reason):sev==='skip'?'<span style="color:var(--muted)">비교하지 않음</span>':'<span style="color:var(--ok-ink)">두 문서 기재 내용 일치</span>'}${it.note?'<span class="note">'+esc(it.note)+'</span>':''}</td>
       <td>${is?`<select class="act-sel s-${a.status}" data-id="${esc(is.id)}">${ACTIONS.map(x=>`<option value="${x.v}" ${a.status===x.v?'selected':''}>${x.label}</option>`).join('')}</select>${a.memo?'<span class="memo-dot" title="'+esc(a.memo)+'">✎</span>':''}`:''}</td>
     </tr>`; }).join('');
   document.querySelectorAll('#tbody tr[data-i]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('select')) return; openModal(+tr.dataset.i); });
@@ -1038,9 +1054,10 @@ function renderModal(){
   const r=S.visible[M.i], it=r.it, cur=it.issues.find(x=>x.id===M.issueId);
   $('#mTitle').innerHTML = `<span class="badge ${SEV[it.status].cls}">${SEV[it.status].label}</span>${esc(it.name)}<span style="font-size:12.5px;color:var(--muted);font-weight:600">${esc(it.code||'')}</span>`;
   $('#mMeta').textContent = `${it.dept} · ${it.policy}${it.spec&&it.spec.unit?' · '+it.spec.unit:''}  —  ${M.i+1} / ${S.visible.length}`;
-  $('#mSpecPg').textContent = it.spec?`p.${it.spec.page}`:''; $('#mDescPg').textContent = it.desc?`p.${it.desc.page}`:'';
+  $('#mSpecPg').textContent = pgLabel(it.spec); $('#mDescPg').textContent = pgLabel(it.desc);
   $('#mIssues').innerHTML = it.issues.length ? it.issues.map(is=>`<button class="ichip ${is.id===M.issueId?'on':''}" data-id="${esc(is.id)}"><b><span class="badge ${SEV[is.sev].cls}">${SEV[is.sev].label}</span><i style="width:8px;height:8px;border-radius:2px;background:${TYPES[is.type].color}"></i>${esc(is.title)}</b><span>${esc(is.reason)}</span></button>`).join('')
-    : `<div class="ichip on"><b><span class="badge b-ok">정상</span>두 문서의 사업명·코드·편성목·금액·산출기초가 모두 일치합니다.</b></div>`;
+    : it.status==='skip' ? `<div class="ichip on"><b><span class="badge b-skip">제외</span>비교하지 않은 사업입니다.</b><span>${esc(it.note||'')}</span></div>`
+    : `<div class="ichip on"><b><span class="badge b-ok">정상</span>${S.meta.busan?'두 문서의 사업명·부서·예산액·산출기초가 일치합니다.':'두 문서의 사업명·코드·편성목·금액·산출기초가 모두 일치합니다.'}</b>${it.note?`<span>${esc(it.note)}</span>`:''}</div>`;
   document.querySelectorAll('#mIssues .ichip[data-id]').forEach(b=>b.onclick=()=>{ M.issueId=b.dataset.id; renderModal(); });
   const marks={spec:[],desc:[]};
   it.issues.forEach(is=>['spec','desc'].forEach(k=>is.marks[k].forEach(m=>marks[k].push({...m, sev: is.id===M.issueId ? 'severe' : 'warn'}))));
@@ -1049,7 +1066,7 @@ function renderModal(){
   $('#mSpec').innerHTML = renderLines(it.spec, marks.spec);
   $('#mDesc').innerHTML = renderLines(it.desc, marks.desc);
   setTimeout(()=>['#mSpec','#mDesc'].forEach(s=>{ const m=document.querySelector(s+' mark.m-severe')||document.querySelector(s+' mark'); if(m) m.scrollIntoView({block:'center'}); }),0);
-  const hasPdf = !!(S.pdf.spec||S.pdf.desc);
+  const hasPdf = !!(S.pdf.spec.length||S.pdf.desc.length);
   $('#mPdfToggle').style.display = hasPdf?'':'none';
   $('#mPdfToggle').textContent = M.pdfMode?'텍스트 대조 보기':'PDF 원본 페이지 보기';
   $('#mCompare').classList.toggle('pdfmode', hasPdf && M.pdfMode);
@@ -1058,8 +1075,8 @@ function renderModal(){
   const rec=it.spec||it.desc, sd=it.spec, dd=it.desc;
   let side = `<div class="box"><h4>사업 정보</h4><dl class="kv">
     <dt>소관부서</dt><dd>${esc(it.dept)}</dd><dt>정책사업</dt><dd>${esc(rec.policy||'-')}</dd><dt>단위사업</dt><dd>${esc(rec.unit||'-')}</dd>
-    <dt>명세서 예산액</dt><dd>${sd&&sd.amount?fmtK(sd.amount.won):'-'}</dd><dt>설명서 총사업비</dt><dd>${dd&&dd.amount?fmtK(dd.amount.won):'-'}</dd>
-    <dt>편성목</dt><dd>${esc(sd&&sd.mok||'-')}${dd&&sd&&dd.mok!==sd.mok?' / '+esc(dd.mok):''}</dd></dl></div>`;
+    <dt>명세서 예산액</dt><dd>${sd&&sd.amount?fmtK(sd.amount.won):'-'}</dd><dt>${S.meta.busan?'설명서 예산안':'설명서 총사업비'}</dt><dd>${dd&&dd.amount?fmtK(dd.amount.won):'-'}</dd>
+    ${S.meta.busan?'':`<dt>편성목</dt><dd>${esc(sd&&sd.mok||'-')}${dd&&sd&&dd.mok&&dd.mok!==sd.mok?' / '+esc(dd.mok):''}</dd>`}</dl>${it.note?`<div class="note" style="margin-top:8px">${esc(it.note)}</div>`:''}</div>`;
   if(cur){
     const a=getAct(cur.id);
     side += `<div class="box"><h4>담당자 조치 · <span style="color:var(--muted);font-weight:600">${esc(cur.title)}</span></h4>
@@ -1076,9 +1093,11 @@ function renderModal(){
 }
 async function renderPdfPage(kind, rec, sel){
   const box=$(sel); box.innerHTML='';
-  const pdf=S.pdf[kind]; if(!pdf||!rec){ box.innerHTML='<div class="missing">페이지 없음</div>'; return; }
-  const pages=[...new Set(rec.linePages)];
-  for(const p of pages){
+  if(!rec || !S.pdf[kind].length){ box.innerHTML='<div class="missing">페이지 없음</div>'; return; }
+  // [파일 번호, 쪽] 목록 — 일반 양식에서 여러 파일을 이어 붙였으면 원래 파일·쪽으로 되돌림
+  const map=rec.file==null && S.pageMap && S.pageMap[kind];
+  const pages=[...new Set(rec.linePages)].map(p=> map ? (map[p-1]||[0,p]) : [rec.file||0, p]);
+  for(const [fi,p] of pages){ const pdf=S.pdf[kind][fi]; if(!pdf||p<1||p>pdf.numPages) continue;
     const page=await pdf.getPage(p), vp0=page.getViewport({scale:1}), scale=Math.min(2, 1100/vp0.width), vp=page.getViewport({scale});
     const c=document.createElement('canvas'); c.width=vp.width; c.height=vp.height; box.appendChild(c);
     await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
@@ -1094,16 +1113,18 @@ document.addEventListener('keydown',e=>{ if(!$('#modal').classList.contains('on'
 /* =====================================================================
    7. PDF 업로드 · 텍스트 추출 (pdf.js, 브라우저 내 처리)
    ===================================================================== */
-const files={spec:null, desc:null};
+const files={spec:[], desc:[]};
 function bindDrop(id, kind){
   const el=$(id), input=el.querySelector('input'), small=el.querySelector('small');
-  const set=f=>{ if(f && !/\.pdf$/i.test(f.name) && f.type!=='application/pdf'){ toast('PDF 파일만 올릴 수 있습니다.'); return; }
-    files[kind]=f||null; el.classList.toggle('has',!!f); small.textContent = f ? `${f.name} · ${(f.size/1024).toFixed(0)}KB` : small.dataset.ph; $('#btnRun').disabled=!(files.spec&&files.desc); };
-  input.onchange=()=>set(input.files[0]);
+  const set=f=>{ if(f && f.some(x=>!/\.pdf$/i.test(x.name) && x.type!=='application/pdf')){ toast('PDF 파일만 올릴 수 있습니다.'); return; }
+    if(f) f.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+    files[kind]=f||[]; const n=files[kind].length; el.classList.toggle('has',!!n); el.title=files[kind].map(x=>x.name).join('\n');
+    small.textContent = n===1 ? `${f[0].name} · ${(f[0].size/1024).toFixed(0)}KB` : n ? `${n}개 파일 · ${f.map(x=>x.name).join(', ')}` : small.dataset.ph; $('#btnRun').disabled=!(files.spec.length&&files.desc.length); };
+  input.onchange=()=>set([...input.files]);
   el.querySelector('.x').onclick=e=>{ e.preventDefault(); e.stopPropagation(); input.value=''; set(null); };
   ['dragenter','dragover'].forEach(ev=>el.addEventListener(ev,e=>{ e.preventDefault(); el.classList.add('over'); }));
   ['dragleave','drop'].forEach(ev=>el.addEventListener(ev,e=>{ e.preventDefault(); el.classList.remove('over'); }));
-  el.addEventListener('drop',e=>set(e.dataTransfer.files[0]));
+  el.addEventListener('drop',e=>set([...e.dataTransfer.files]));
 }
 bindDrop('#dropSpec','spec'); bindDrop('#dropDesc','desc');
 
@@ -1123,29 +1144,52 @@ function groupLines(items){
 async function extractPdf(file){
   if(!window.pdfjsLib) throw new Error('PDF 엔진(pdf.js)을 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
   const data=new Uint8Array(await file.arrayBuffer());
-  const pdf=await pdfjsLib.getDocument({data, cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/', cMapPacked:true,
-    standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;
+  const pdf=await pdfjsLib.getDocument({data, cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/cmaps/', cMapPacked:true,
+    standardFontDataUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/standard_fonts/'}).promise;
   const pages=[];
   for(let p=1;p<=pdf.numPages;p++){ loading(true,`${file.name} 텍스트 추출 중… (${p}/${pdf.numPages}쪽)`); const tc=await (await pdf.getPage(p)).getTextContent(); pages.push(groupLines(tc.items)); }
   return {pdf, pages};
 }
-async function runFromFiles(specFile, descFile){
+async function runFromFiles(specFiles, descFiles){
+  specFiles=[].concat(specFiles); descFiles=[].concat(descFiles);
   loading(true,'PDF를 읽는 중…');
   try{
-    const a=await extractPdf(specFile), b=await extractPdf(descFile);
-    const textLen = arr => arr.pages.flat().join('').trim().length;
+    const ex=async f=>({name:f.name, ...(await extractPdf(f))});
+    const a=[], b=[]; for(const f of specFiles) a.push(await ex(f)); for(const f of descFiles) b.push(await ex(f));
+    const textLen = list => list.reduce((n,x)=>n+x.pages.flat().join('').trim().length,0);
     if(!textLen(a)||!textLen(b)) throw new Error('PDF에서 텍스트를 찾지 못했습니다. 스캔 이미지 PDF라면 OCR(텍스트 인식) 처리 후 다시 올려 주세요.');
     loading(true,'교차 검증 중…');
-    const prevPdf=S.pdf; S.pdf={spec:a.pdf, desc:b.pdf};
-    const key=await datasetKey(specFile, descFile);
-    let r; try{ r=runPipeline(a.pages, b.pages, {key, label:`${specFile.name} × ${descFile.name}`, specName:specFile.name, descName:descFile.name, source:'upload'}); }
-    catch(e){ S.pdf=prevPdf; throw e; }
-    toast(`검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, 4000);
+    const key=await datasetKey(specFiles, descFiles);
+    const names=l=>l.map(f=>f.name).join(', ');
+    const base={key, specName:names(specFiles), descName:names(descFiles), source:'upload'};
+    const prevPdf=S.pdf; S.pdf={spec:a.map(x=>x.pdf), desc:b.map(x=>x.pdf)};
+    let r;
+    try{
+      const BP=window.BusanParser;
+      if(BP && BP.detect(a,b)){
+        const res=BP.run(a,b);
+        if(!res.items.length) throw new Error(`부산교육청 양식으로 읽었지만 비교할 사업을 찾지 못했습니다 (명세서 ${res.specCount}건 · 설명서 ${res.descCount}건). 같은 부서·같은 회차의 명세서와 설명서인지 확인해 주세요.`);
+        const sl=res.sInfo.label, dl=res.dInfo.label;
+        const warn = sl&&dl&&sl!==dl ? `문서 회차가 다릅니다 — 명세서 ${sl} · 설명서 ${dl}. 같은 회차 문서끼리 비교해야 결과가 맞습니다.` : '';
+        const vol = a.length>1 ? ` ${a.length}권` : '';
+        r=applyResult(res.items, {...base, busan:true, warn, specCount:res.specCount, descCount:res.descCount,
+          label: sl&&sl===dl ? `${sl} · 사업명세서${vol} × 주요사업설명서` : `${names(specFiles)} × ${names(descFiles)}`});
+        if(warn) toast('⚠ '+warn, 9000);
+      } else {
+        // 일반(항목명 표기) 양식: 여러 파일이면 쪽을 이어 붙이고, 원본 보기용 쪽 위치를 기억
+        const flat=list=>{ const pages=[], map=[]; list.forEach((x,fi)=>x.pages.forEach((pg,pi)=>{ pages.push(pg); map.push([fi,pi+1]); })); return {pages,map}; };
+        const fa=flat(a), fb=flat(b); S.pageMap={spec:fa.map, desc:fb.map};
+        r=runPipeline(fa.pages, fb.pages, {...base, label:`${names(specFiles)} × ${names(descFiles)}`});
+      }
+    }catch(e){ S.pdf=prevPdf; throw e; }
+    if(!(S.meta.warn)) toast(`검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, 4000);
     return r;
-  }catch(e){ console.error(e); toast(e.message||String(e), 6000); throw e; }
+  }catch(e){ console.error(e); toast(e.message||String(e), 7000); throw e; }
   finally{ loading(false); }
 }
-$('#btnRun').onclick=()=>{ if(!(files.spec&&files.desc)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
+/* 쪽 표시: 부산 양식은 인쇄된 쪽 번호, 그 외는 PDF 쪽 */
+function pgLabel(rec){ if(!rec) return ''; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
+$('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
 $('#btnSample').onclick=()=>{ loadSample(); toast('샘플 데이터(20개 세부사업)로 검증 결과를 표시했습니다.'); };
 $('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
 document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; renderBar(); });
@@ -1158,7 +1202,7 @@ function exportRows(){
   return S.issues.map((is,i)=>{ const a=acts[is.id]||{}; return {
     '번호':i+1, '심각도':SEV[is.sev].label, '소관부서':is.item.dept, '정책사업':is.item.policy, '세부사업명':is.item.name, '사업코드':is.item.code||'',
     '오류 유형':TYPES[is.type].label, '오류 항목':is.title, '명세서 기재 내용':is.specText, '설명서 기재 내용':is.descText, '차액/상세 사유':is.reason,
-    '차액(원)':is.diffWon||'', '명세서 쪽':is.item.spec?is.item.spec.page:'', '설명서 쪽':is.item.desc?is.item.desc.page:'',
+    '차액(원)':is.diffWon||'', '명세서 쪽':pgLabel(is.item.spec), '설명서 쪽':pgLabel(is.item.desc),
     '조치 상태':(ACTIONS.find(x=>x.v===(a.status||'none'))||ACTIONS[0]).label, '조치 메모':a.memo||'' }; });
 }
 function deptSummary(){
