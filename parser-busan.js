@@ -22,7 +22,14 @@
     const inc=(a.includes(b)||b.includes(a)) ? Math.min(a.length,b.length)/Math.max(a.length,b.length)*0.5+0.45 : 0;
     return Math.max(base, inc); };
   const isUnitRatio = r => [1e3,1e-3,1e6,1e-6].find(x=>Math.abs(r/x-1)<0.002);
-  const deptShort = s => { const m=String(s||'').match(/([가-힣A-Za-z0-9]+(?:과|원|청|관|실|단|소|센터))(?:\s|\]|$|\/)/); return m?m[1]:String(s||'').trim(); };
+  const deptShort = s => {
+    // 공동 소관(‘A과,/B청 C과’)이면 첫 부서로 본다
+    const t=String(s||'').split(/[,，\/]/).map(x=>x.trim()).filter(Boolean).concat([''])[0].replace(/[\[\]]/g,' ').replace(/^\s*부산광역시(?:교육청)?\s*/,'').replace(/^(?:교육|기획|행정|안전)국\s*/,'').trim();
+    let m=t.match(/^([가-힣A-Za-z0-9]+?교육지원청)\s*([가-힣]+과)?/); if(m) return m[2]?`${m[1]} ${m[2]}`:m[1];
+    m=t.match(/([가-힣A-Za-z0-9]+(?:과|원|청|관|실|단|소|센터))(?:\s|$|\/)/); return m?m[1]:t; };
+  /* 같은 부서인지: 짧은 이름끼리 같거나, 한쪽이 다른 쪽을 포함 (예: 북부교육지원청 ↔ 북부교육지원청 중등교육지원과) */
+  const sameDept = (a,b) => { if(!a||!b) return false; const x=normB(deptShort(a)), y=normB(deptShort(b)), nx=normB(a), ny=normB(b);
+    return x===y || ny.includes(x) || nx.includes(y); };
 
   /* ---------- 문서 머리(회계연도·예산구분) ---------- */
   function docInfo(files){
@@ -108,7 +115,7 @@
           if(isLv2){ lv2={name, amount:null, line:idx, seg, moks:new Set()}; cur.lv2.push(lv2); for(const mm of t.matchAll(MOK_RE)) lv2.moks.add(mm[1]); }
           if(cm){
             const price=toNum(cm[1]), factors=[...cm[2].matchAll(/[×xX]\s*([\d,.]+)\s*([^×xX=\d\s]*)/g)].map(x=>({n:toNum(x[1]), u:x[2]}));
-            const computed=factors.reduce((a,x)=>a*x.n, price)/1000, stated=toNum(cm[3]);
+            const computed=factors.reduce((a,x)=>a*x.n*(/^%/.test(x.u)?0.01:1), price)/1000, stated=toNum(cm[3]);
             cur.calc.push({name:name||(pending&&pending.name)||'', price, factors, computed, stated, totalRaw:cm[3], line:idx, seg, text:t});
           }
           if(endNum!=null && /\d/.test(endNum)){
@@ -143,7 +150,7 @@
           if(!cur.dept && (m=t.match(/부\s*서\s*명\s*(.+?)\s+담\s*당\s*자/))){ cur.dept=m[1].trim(); cur.f.dept=li; return; }
           if(!cur.seb && (m=t.match(/^세부사업\s+(.+?)(?:\s{2,}.*)?$/))){ cur.seb=m[1].trim(); cur.f.seb=li; return; }
           if(!cur.name && (m=t.match(/사\s*업\s*명\s*(.+?)\s*사업명세서\s*(\d+)\s*쪽/))){ cur.name=m[1].trim(); cur.specPage=+m[2]; cur.f.name=li; return; }
-          if(!cur.amount && (m=t.match(/예\s*산\s*안\s*[:：]\s*(△?[\d,]+)\s*(백만원|천원|원)/))){
+          if(!cur.amount && (m=t.match(/예\s*산\s*[안액]\s*[:：]\s*(△?[\d,]+)\s*(백만원|천원|원)/))){
             cur.amount={won:toNum(m[1])*UF[m[2]], k:toNum(m[1])*UF[m[2]]/1000, rawNum:m[1], unit:m[2], line:li}; return; }
           if(/^[○-]\s*산출\s*(기초|근거)/.test(t)){ inCalc=true; return; }
           if(inCalc && (/^[○□【]/.test(t))){ inCalc=false; }
@@ -190,6 +197,10 @@
     const {recs:specs, pagesSeen, joseo} = parseSpec(specFiles);
     const descs = parseDesc(descFiles);
     const items=[];
+    /* 부서별 발췌본인지: 한 부서가 명세서 사업의 40% 이상에 나오면 그 부서용 발췌본으로 본다 */
+    const dc={}; specs.forEach(x=>new Set([x.dept,...x.segs.map(g=>g.dept)].filter(Boolean)).forEach(k=>dc[k]=(dc[k]||0)+1));
+    const top=Object.entries(dc).sort((a,b)=>b[1]-a[1])[0];
+    const mainDept = top && specs.length>=5 && top[1]>=specs.length*0.4 ? top[0] : '';
     descs.forEach((d,di)=>{
       let s=null, pageOff=false;
       /* 투자사업: 설명서가 가리키는 쪽이 '계속비사업 조서'면 조서의 당해연도 예산액과 비교 */
@@ -206,18 +217,21 @@
       }
       const onPage = specs.filter(x=>x.printed!=null && d.specPage>=x.printed && d.specPage<=x.printedEnd);
       let best=null, bv=0; onPage.forEach(x=>{ const v=simB(x.name,d.name); if(v>bv){bv=v;best=x;} });
-      if(best && bv>=0.5) s=best;
+      // 그 쪽이 명세서에 실제로 있을 때만 쪽 범위 매칭(이름 유사도 0.5)을 쓴다
+      if(best && (bv>=0.85 || (bv>=0.5 && pagesSeen.has(d.specPage)))) s=best;
       else { let gb=null, gv=0; specs.forEach(x=>{ const v=simB(x.name,d.name); if(v>gv){gv=v;gb=x;} }); if(gb && gv>=0.85){ s=gb; pageOff=true; } }
       const it={idx:di, spec:s, desc:d, name:d.name, code:s?s.code:'', dept:deptShort(d.dept||(s&&s.dept)||'미상'), policy:(s&&s.policy)||d.seb||'-',
         key:`${normB(d.name)}|${d.specPage||''}|${d.inv?'투자':'경상'}`, issues:[], note:''};
       if(!s && !pagesSeen.has(d.specPage)){ it.status='skip'; it.note=`명세서 ${d.specPage}쪽이 올린 명세서 파일에 없어 비교에서 제외 (다른 권의 명세서 필요)`; }
+      else if(mainDept && d.dept && !sameDept(mainDept,d.dept) && (!s || (s.segs.length && !s.segs.some(g=>sameDept(g.dept,d.dept)) && Math.abs(s.segs.reduce((a,g)=>a+g.amount,0)-s.a[0])>1))){
+        it.status='skip'; it.note=`올린 명세서가 ‘${deptShort(mainDept)}’ 발췌본이라 ‘${deptShort(d.dept)}’ 몫이 실려 있지 않아 비교에서 제외`; }
       it.pageOff=pageOff;
       items.push(it);
     });
     // 같은 명세서 사업을 가리키는 설명서(경상+투자 등) 묶음
     const bySpec=new Map(); items.forEach(it=>{ if(it.spec){ if(!bySpec.has(it.spec)) bySpec.set(it.spec,[]); bySpec.get(it.spec).push(it); } });
     items.forEach(it=>validate(it, bySpec));
-    return {items, specCount:specs.length, descCount:descs.length, sInfo, dInfo, specs};
+    return {items, specCount:specs.length, descCount:descs.length, sInfo, dInfo, specs, mainDept:mainDept?deptShort(mainDept):''};
   }
   function validate(it, bySpec){
     if(it.status==='skip') return it;
@@ -244,14 +258,14 @@
       return fin(it);
     }
     /* 한 사업을 여러 부서가 나눠 가진 경우: 설명서 부서의 몫만 비교 */
-    const segIdx = s.segs.length>1 ? s.segs.findIndex(g=>deptShort(g.dept)===deptShort(d.dept)) : -1;
+    const segIdx = s.segs.length>1 ? s.segs.findIndex(g=>sameDept(g.dept,d.dept)) : -1;
     const inSeg = x => segIdx<0 || x.seg===segIdx;
     if(segIdx>=0) it.segNote=`명세서 사업(${fk(s.a[0])}) 중 ${deptShort(s.segs[segIdx].dept)} 몫 ${fk(s.segs[segIdx].amount)}과 비교`;
     if(d.seb && s.seb && !d.seb.split(/[,，]/).some(x=>normB(x)===normB(s.seb))){
       add('TEXT','severe',{title:'세부사업 불일치', specText:`세부사업 ${s.seb} (${s.code})`, descText:`세부사업 ${d.seb}`, reason:'두 문서의 세부사업명이 다릅니다 — 사업 분류 확인 필요',
         marks:{spec:[], desc:[{line:d.f.seb,term:d.seb}]}});
     }
-    if(d.dept && s.dept && deptShort(d.dept)!==deptShort(s.dept) && !normB(d.dept).includes(normB(deptShort(s.dept)))){
+    if(d.dept && s.dept && !sameDept(s.dept,d.dept) && !s.segs.some(g=>sameDept(g.dept,d.dept))){
       add('TEXT','warn',{title:'소관부서 상이', specText:s.dept, descText:d.dept, reason:'명세서와 설명서의 소관부서가 다릅니다',
         marks:{spec:[{line:(s.lines.findIndex(l=>l.startsWith('[')))||1}], desc:[{line:d.f.dept,term:d.dept}]}});
     }

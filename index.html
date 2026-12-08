@@ -10,7 +10,7 @@
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
 <script src="config.js?v=20261208"></script>
-<script src="parser-busan.js?v=20261208b"></script>
+<script src="parser-busan.js?v=20261208c"></script>
 <style>
 :root{
   --navy-950:#071430; --navy-900:#0b1d3f; --navy-800:#12295a; --navy-700:#1b3a7a;
@@ -323,7 +323,7 @@ body.docmode{background:#d9dee7}
       <span class="dataset"><span class="dot"></span><span id="datasetLabel">샘플 데이터</span></span>
       <span class="dataset docwarn" id="docWarn" hidden><span class="dot"></span><span></span></span>
       <span class="dataset" id="syncMode" title=""><span class="dot" style="background:#94a3b8;box-shadow:none"></span><span>로컬 모드</span></span>
-      <span>샘플 원문: <a href="?doc=spec" target="_blank">예산명세서</a> · <a href="?doc=desc" target="_blank">사업설명서</a> (열어서 PDF로 저장하면 업로드 테스트용으로 쓸 수 있습니다)</span>
+      <span>샘플 원문(2027년도 본예산안): 사업명세서 <a href="samples/2027_사업명세서_2-1.pdf" target="_blank">2-1</a> · <a href="samples/2027_사업명세서_2-2.pdf" target="_blank">2-2</a> / 주요사업설명서 <a href="samples/2027_주요사업설명서_2-1.pdf" target="_blank">2-1</a> · <a href="samples/2027_주요사업설명서_2-2.pdf" target="_blank">2-2</a> — <a href="#" id="runSamplePdf">이 4개 파일로 바로 검증</a></span>
     </div>
   </div>
 </header>
@@ -961,7 +961,7 @@ function renderCharts(){
 function renderBar(){
   if(!window.Chart) return;
   const k=S.barKey, groups={};
-  S.items.forEach(it=>{ const g=it[k]||'미상'; groups[g]=groups[g]||{severe:0,warn:0,items:0}; groups[g].items++; it.issues.forEach(i=>groups[g][i.sev]++); });
+  S.items.filter(it=>it.status!=='skip').forEach(it=>{ const g=it[k]||'미상'; groups[g]=groups[g]||{severe:0,warn:0,items:0}; groups[g].items++; it.issues.forEach(i=>groups[g][i.sev]++); });
   const labels=Object.keys(groups).sort((a,b)=>(groups[b].severe+groups[b].warn)-(groups[a].severe+groups[a].warn) || groups[b].items-groups[a].items);
   $('#barTitle').textContent = k==='dept'?'부서별 오류 현황':'정책사업별 오류 현황';
   const data={labels, datasets:[
@@ -980,7 +980,7 @@ function rows(){
   return out;
 }
 const FILTERS = [
-  {k:'all',label:'전체 보기',f:()=>true},
+  {k:'all',label:'전체 보기',f:r=>r.it.status!=='skip'},
   {k:'err',label:'오류만 보기',f:r=>!!r.is},
   ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k})),
   {k:'ok',label:'정상',f:r=>!r.is && r.it.status==='ok'},
@@ -1171,10 +1171,12 @@ async function runFromFiles(specFiles, descFiles){
         if(!res.items.length) throw new Error(`부산교육청 양식으로 읽었지만 비교할 사업을 찾지 못했습니다 (명세서 ${res.specCount}건 · 설명서 ${res.descCount}건). 같은 부서·같은 회차의 명세서와 설명서인지 확인해 주세요.`);
         const sl=res.sInfo.label, dl=res.dInfo.label;
         const warn = sl&&dl&&sl!==dl ? `문서 회차가 다릅니다 — 명세서 ${sl} · 설명서 ${dl}. 같은 회차 문서끼리 비교해야 결과가 맞습니다.` : '';
-        const vol = a.length>1 ? ` ${a.length}권` : '';
+        const vol = a.length>1 ? ` ${a.length}권` : '', dvol = b.length>1 ? ` ${b.length}권` : '';
+        const nSkip=res.items.filter(i=>i.status==='skip').length;
         r=applyResult(res.items, {...base, busan:true, warn, specCount:res.specCount, descCount:res.descCount,
-          label: sl&&sl===dl ? `${sl} · 사업명세서${vol} × 주요사업설명서` : `${names(specFiles)} × ${names(descFiles)}`});
+          label: sl&&sl===dl ? `${sl} · ${res.mainDept?res.mainDept+' ':''}사업명세서${vol} × 주요사업설명서${dvol}` : `${names(specFiles)} × ${names(descFiles)}`});
         if(warn) toast('⚠ '+warn, 9000);
+        else if(nSkip) S.meta.doneMsg=`검증 완료 — 설명서 ${res.descCount}건 중 ${res.descCount-nSkip}건을 명세서와 대조, 오류 ${S.issues.length}건 발견 · ${nSkip}건은 올린 명세서에 없는 사업이라 ‘비교 제외’ 탭에 따로 모았습니다`;
       } else {
         // 일반(항목명 표기) 양식: 여러 파일이면 쪽을 이어 붙이고, 원본 보기용 쪽 위치를 기억
         const flat=list=>{ const pages=[], map=[]; list.forEach((x,fi)=>x.pages.forEach((pg,pi)=>{ pages.push(pg); map.push([fi,pi+1]); })); return {pages,map}; };
@@ -1182,7 +1184,7 @@ async function runFromFiles(specFiles, descFiles){
         r=runPipeline(fa.pages, fb.pages, {...base, label:`${names(specFiles)} × ${names(descFiles)}`});
       }
     }catch(e){ S.pdf=prevPdf; throw e; }
-    if(!(S.meta.warn)) toast(`검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, 4000);
+    if(!(S.meta.warn)) toast(S.meta.doneMsg || `검증 완료 — 명세서 ${r.specs}건 · 설명서 ${r.descs}건 추출, 오류 ${r.issues}건 발견`, S.meta.doneMsg?8000:4000);
     return r;
   }catch(e){ console.error(e); toast(e.message||String(e), 7000); throw e; }
   finally{ loading(false); }
@@ -1190,6 +1192,17 @@ async function runFromFiles(specFiles, descFiles){
 /* 쪽 표시: 부산 양식은 인쇄된 쪽 번호, 그 외는 PDF 쪽 */
 function pgLabel(rec){ if(!rec) return ''; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
 $('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산명세서와 사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
+/* 샘플 원문 PDF 4개로 바로 검증 */
+const SAMPLE_PDFS={spec:['2027_사업명세서_2-1.pdf','2027_사업명세서_2-2.pdf'], desc:['2027_주요사업설명서_2-1.pdf','2027_주요사업설명서_2-2.pdf']};
+async function runSamplePdfs(){
+  loading(true,'샘플 원문 PDF 내려받는 중… (약 24MB)');
+  try{
+    const get=async n=>{ const r=await fetch('samples/'+encodeURIComponent(n)); if(!r.ok) throw new Error('샘플 PDF를 불러오지 못했습니다 ('+n+')'); return new File([await r.blob()], n, {type:'application/pdf'}); };
+    const sp=await Promise.all(SAMPLE_PDFS.spec.map(get)), ds=await Promise.all(SAMPLE_PDFS.desc.map(get));
+    return await runFromFiles(sp, ds);
+  }catch(e){ loading(false); toast(e.message||String(e),6000); throw e; }
+}
+$('#runSamplePdf').onclick=e=>{ e.preventDefault(); runSamplePdfs().catch(()=>{}); };
 $('#btnSample').onclick=()=>{ loadSample(); toast('샘플 데이터(20개 세부사업)로 검증 결과를 표시했습니다.'); };
 $('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
 document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; renderBar(); });
@@ -1207,7 +1220,7 @@ function exportRows(){
 }
 function deptSummary(){
   const acts=getActs(), g={};
-  S.items.forEach(it=>{ const d=g[it.dept]=g[it.dept]||{'소관부서':it.dept,'검증 사업':0,'오류 사업':0,'심각':0,'주의':0,'조치 완료':0};
+  S.items.filter(it=>it.status!=='skip').forEach(it=>{ const d=g[it.dept]=g[it.dept]||{'소관부서':it.dept,'검증 사업':0,'오류 사업':0,'심각':0,'주의':0,'조치 완료':0};
     d['검증 사업']++; if(it.issues.length) d['오류 사업']++;
     it.issues.forEach(is=>{ d[is.sev==='severe'?'심각':'주의']++; if(['fixed','nofix'].includes((acts[is.id]||{}).status)) d['조치 완료']++; }); });
   return Object.values(g).sort((a,b)=>(b['심각']+b['주의'])-(a['심각']+a['주의']));
@@ -1270,7 +1283,7 @@ function renderDocMode(kind){
 const docParam = new URLSearchParams(location.search).get('doc');
 if(docParam==='spec'||docParam==='desc') renderDocMode(docParam);
 else { Store.init(); loadSample(); }
-window.BudgetXCheck = {S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
+window.BudgetXCheck = {runSamplePdfs, S, Store, parseDoc, runPipeline, runFromFiles, mockPages, loadSample};
 </script>
 </body>
 </html>

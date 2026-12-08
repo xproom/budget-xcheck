@@ -1,7 +1,8 @@
-# 실제 예산 PDF는 절대 올리지 않습니다 (가상 샘플만 허용)
 *.pdf
-!samples/샘플_예산명세서.pdf
-!samples/샘플_사업설명서.pdf
+!samples/2027_사업명세서_2-1.pdf
+!samples/2027_사업명세서_2-2.pdf
+!samples/2027_주요사업설명서_2-1.pdf
+!samples/2027_주요사업설명서_2-2.pdf
 *.xlsx
 *.csv
 .claude/
