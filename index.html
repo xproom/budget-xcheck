@@ -1020,7 +1020,8 @@ async function admUploadSamples(){
   try{
     for(const [i,p] of plan.entries()){
       msg.textContent=`올리는 중… ${i+1} / ${plan.length} (${p.f.name})`;
-      const {error}=await Store.sb.storage.from(SAMPLE_BUCKET).upload(p.to, p.f, {upsert:true, contentType:p.to.endsWith('.json')?'application/json':'application/pdf'});
+      const type=p.to.endsWith('.json')?'application/json':'application/pdf', body=new File([p.f], p.to, {type}); // Windows에서 .json의 file.type이 비거나 달라도 저장소가 받도록 형식을 지정
+      const {error}=await Store.sb.storage.from(SAMPLE_BUCKET).upload(p.to, body, {upsert:true, contentType:type});
       if(error) throw new Error(p.f.name+': '+sbErr(error));
     }
     sampleSigned=null; toast(plan.length+'개 파일을 올렸습니다. 샘플을 다시 불러옵니다.'); admLoad(); loadSample();
