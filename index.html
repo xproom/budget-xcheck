@@ -161,6 +161,19 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .rule b{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text);margin-bottom:4px}
 .rule b i{width:9px;height:9px;border-radius:3px}
 
+/* ---------- Admin ---------- */
+.adm-b{overflow:auto;padding:14px 20px 20px}
+.adm-note{font-size:12.5px;color:var(--text-2);background:#f6f8fc;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;line-height:1.6}
+.adm-note a{color:#3b5bdb}
+.adm input,.adm select{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:12.5px;width:100%;background:#fff}
+.adm input:focus,.adm select:focus{outline:none;border-color:var(--blue-500);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+.adm td{vertical-align:middle}
+.adm .em{font-weight:650;word-break:break-all}
+.adm .sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.adm tr.unreg td{background:#fffaf0}
+.adm .acts{display:flex;gap:6px;justify-content:flex-end;white-space:nowrap}
+.btn-danger{background:#fff;border-color:#f3c4c4;color:var(--bad-ink)} .btn-danger:hover{background:var(--bad-bg)}
+
 /* ---------- Modal ---------- */
 .modal{position:fixed;inset:0;background:rgba(8,18,40,.55);backdrop-filter:blur(3px);display:none;z-index:50;padding:24px}
 .modal.on{display:flex;align-items:center;justify-content:center}
@@ -298,6 +311,7 @@ body.docmode{background:#d9dee7}
         </div>
       </div>
       <div class="head-actions" style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-ghost" id="btnAdmin" style="display:none" title="담당자 등록·권한 관리"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg><span class="lbl">관리자 모드</span></button>
         <button class="btn btn-ghost" id="btnAuth" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span class="lbl" id="authLabel">로그인</span></button>
         <button class="btn btn-ghost" id="btnXlsx" title="오류 내역 엑셀 다운로드"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13l4 5M12 13l-4 5"/></svg><span class="lbl">엑셀</span></button>
         <button class="btn btn-ghost" id="btnCsv" title="오류 내역 CSV 다운로드"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg><span class="lbl">CSV</span></button>
@@ -411,6 +425,19 @@ body.docmode{background:#d9dee7}
       <button type="submit" class="btn btn-primary" id="lgSubmit">로그인</button>
     </div>
   </form>
+</div>
+
+<!-- Admin dialog -->
+<div class="modal" id="adminModal">
+  <div class="sheet" style="width:min(1080px,100%)">
+    <div class="sheet-h">
+      <div class="tt"><h3>관리자 모드</h3><div class="meta">담당자 등록·역할 변경·해제, 검증 이력 확인</div></div>
+      <div class="tabs" id="admTabs"><button class="tab on" data-t="users">담당자 관리</button><button class="tab" data-t="runs">검증 이력</button></div>
+      <button class="icon-btn" id="admReload" title="새로 고침"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36M21 3v6h-6"/></svg></button>
+      <button class="icon-btn" id="admClose" title="닫기 (Esc)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    </div>
+    <div class="adm-b adm" id="admBody"></div>
+  </div>
 </div>
 
 <div class="loading" id="loading"><div class="in"><div class="spin"></div><div id="loadingText">PDF를 읽는 중…</div></div></div>
@@ -858,6 +885,8 @@ function onRemoteAct(id, mine){
 function renderAuth(){
   const btn=$('#btnAuth'), mode=$('#syncMode');
   btn.style.display = Store.configured ? '' : 'none';
+  $('#btnAdmin').style.display = isAdmin() ? '' : 'none';
+  if(!isAdmin() && $('#adminModal').classList.contains('on')) $('#adminModal').classList.remove('on');
   $('#authLabel').textContent = Store.user ? `${Store.member?Store.member.name:Store.user.email} · 로그아웃` : '담당자 로그인';
   let txt, color, tip;
   if(Store.shared){ txt='공유 모드 · 팀과 실시간 공유'; color='#10b981'; tip='조치 상태·메모가 Supabase에 저장되어 등록 담당자끼리 공유됩니다.'; }
@@ -880,6 +909,74 @@ $('#loginForm').onsubmit=async e=>{
   if(error){ $('#lgErr').textContent = /invalid/i.test(error.message)?'이메일 또는 비밀번호가 맞지 않습니다.':error.message; return; }
   $('#lgPw').value=''; $('#loginModal').classList.remove('on'); toast('로그인했습니다.');
 };
+/* ---------- 관리자 모드 (DB 함수 admin_* 로만 동작, 권한은 DB가 다시 확인) ---------- */
+const isAdmin = () => !!(Store.user && Store.member && Store.member.role==='admin');
+const ADM = {tab:'users', users:[], runs:[], busy:false, armed:null};
+const fmtDT = t => t ? new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '-';
+function sbErr(e){ const m=(e&&e.message)||String(e); return /42501|관리자만/.test(m+(e&&e.code)) ? '관리자 권한이 없습니다.' : m; }
+function authUsersUrl(){ const m=/https:\/\/([a-z0-9]+)\.supabase\.co/.exec((window.SB_CONFIG||{}).url||''); return m?`https://supabase.com/dashboard/project/${m[1]}/auth/users`:''; }
+async function admLoad(){
+  ADM.busy=true; ADM.armed=null; admRender();
+  try{
+    if(ADM.tab==='users'){
+      const {data,error}=await Store.sb.rpc('admin_list_users'); if(error) throw error; ADM.users=data||[];
+    } else {
+      const {data,error}=await Store.sb.from('runs').select('dataset_hash,label,spec_name,desc_name,item_count,issue_count,severe_count,updated_at').order('updated_at',{ascending:false}).limit(100);
+      if(error) throw error; ADM.runs=data||[];
+    }
+    ADM.err='';
+  }catch(e){ console.error(e); ADM.err=sbErr(e); }
+  ADM.busy=false; admRender();
+}
+function admRender(){
+  document.querySelectorAll('#admTabs .tab').forEach(b=>b.classList.toggle('on', b.dataset.t===ADM.tab));
+  const box=$('#admBody');
+  if(ADM.busy){ box.innerHTML='<div class="adm-note">불러오는 중…</div>'; return; }
+  if(ADM.err){ box.innerHTML=`<div class="adm-note" style="color:var(--bad-ink)">불러오지 못했습니다: ${esc(ADM.err)}</div>`; return; }
+  if(ADM.tab==='runs'){
+    box.innerHTML = ADM.runs.length ? `<table class="grid"><thead><tr><th>검증일시</th><th>대상</th><th>올린 파일</th><th style="text-align:right">비교 사업</th><th style="text-align:right">오류</th><th style="text-align:right">심각</th></tr></thead><tbody>${
+      ADM.runs.map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.updated_at)}</td><td>${esc(r.label||'-')}</td><td><div class="sub" style="margin:0">명세서: ${esc(r.spec_name||'-')}</div><div class="sub">설명서: ${esc(r.desc_name||'-')}</div></td><td style="text-align:right">${fmt(r.item_count)}</td><td style="text-align:right">${fmt(r.issue_count)}</td><td style="text-align:right;color:${r.severe_count?'var(--bad-ink)':'inherit'};font-weight:${r.severe_count?700:400}">${fmt(r.severe_count)}</td></tr>`).join('')
+    }</tbody></table>` : '<div class="adm-note">아직 저장된 검증 이력이 없습니다. 등록 담당자가 로그인한 상태에서 PDF를 검증하면 여기에 쌓입니다.</div>';
+    return;
+  }
+  const url=authUsersUrl(), unreg=ADM.users.filter(u=>!u.role).length;
+  box.innerHTML = `<div class="adm-note"><b>새 담당자 추가:</b> 먼저 ${url?`<a href="${url}" target="_blank" rel="noopener">Supabase → Authentication → Users</a>`:'Supabase → Authentication → Users'}에서 <b>Add user</b>로 계정(이메일·임시 비밀번호)을 만든 뒤, 이 화면을 새로 고쳐 이름·부서를 넣고 <b>등록</b>하세요.<br>
+    · <b>담당자</b>: 조치 상태·메모 공유 &nbsp;· <b>관리자</b>: 담당자 관리까지 가능 &nbsp;· <b>해제</b>: 계정은 남고 공유 권한만 없어집니다.${unreg?` &nbsp;<span class="badge b-warn">미등록 계정 ${unreg}개</span>`:''}</div>
+  <table class="grid"><thead><tr><th>계정</th><th style="width:150px">이름</th><th style="width:190px">부서</th><th style="width:110px">역할</th><th style="width:170px"></th></tr></thead><tbody>${
+    ADM.users.map((u,i)=>{ const me=Store.user&&u.user_id===Store.user.id, reg=!!u.role;
+      return `<tr class="${reg?'':'unreg'}" data-i="${i}"><td><div class="em">${esc(u.email)} ${me?'<span class="badge b-ok">나</span>':''}${reg?'':'<span class="badge b-warn">미등록</span>'}${u.confirmed?'':' <span class="badge b-skip">메일 미인증</span>'}</div>
+        <div class="sub">가입 ${fmtDT(u.created_at)} · 최근 로그인 ${fmtDT(u.last_sign_in_at)}</div></td>
+        <td><input class="a-name" maxlength="40" value="${esc(u.name||'')}" placeholder="이름"></td>
+        <td><input class="a-dept" maxlength="60" value="${esc(u.dept||'')}" placeholder="예: 디지털미래교육과"></td>
+        <td><select class="a-role" ${me?'disabled title="자기 자신의 관리자 권한은 바꿀 수 없습니다"':''}><option value="member" ${u.role!=='admin'?'selected':''}>담당자</option><option value="admin" ${u.role==='admin'?'selected':''}>관리자</option></select></td>
+        <td><div class="acts"><button class="btn btn-primary btn-sm a-save">${reg?'저장':'등록'}</button>${reg&&!me?`<button class="btn btn-danger btn-sm a-del">${ADM.armed===u.user_id?'정말 해제?':'해제'}</button>`:''}</div></td></tr>`; }).join('')
+  }</tbody></table>`;
+}
+$('#btnAdmin').onclick=()=>{ if(!isAdmin()) return; $('#adminModal').classList.add('on'); admLoad(); };
+$('#admClose').onclick=()=>$('#adminModal').classList.remove('on');
+$('#admReload').onclick=()=>admLoad();
+$('#adminModal').addEventListener('click',e=>{ if(e.target.id==='adminModal') $('#adminModal').classList.remove('on'); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('#adminModal').classList.contains('on')) $('#adminModal').classList.remove('on'); });
+$('#admTabs').onclick=e=>{ const b=e.target.closest('.tab'); if(!b||b.dataset.t===ADM.tab) return; ADM.tab=b.dataset.t; admLoad(); };
+$('#admBody').addEventListener('click', async e=>{
+  const btn=e.target.closest('.a-save,.a-del'); if(!btn) return;
+  const tr=btn.closest('tr'), u=ADM.users[+tr.dataset.i]; if(!u) return;
+  if(btn.classList.contains('a-del')){
+    if(ADM.armed!==u.user_id){ ADM.armed=u.user_id; btn.textContent='정말 해제?'; setTimeout(()=>{ if(ADM.armed===u.user_id){ ADM.armed=null; if(btn.isConnected) btn.textContent='해제'; } },4000); return; }
+    btn.disabled=true;
+    const {error}=await Store.sb.rpc('admin_remove_member',{p_user_id:u.user_id});
+    if(error){ btn.disabled=false; toast('해제하지 못했습니다: '+sbErr(error),6000); return; }
+    toast(`${u.name||u.email} 담당자를 해제했습니다.`); admLoad(); return;
+  }
+  const name=tr.querySelector('.a-name').value.trim(), dept=tr.querySelector('.a-dept').value.trim(), role=tr.querySelector('.a-role').value;
+  if(!name){ tr.querySelector('.a-name').focus(); toast('이름을 입력해 주세요.'); return; }
+  btn.disabled=true;
+  const {error}=await Store.sb.rpc('admin_set_member',{p_user_id:u.user_id, p_name:name, p_dept:dept, p_role:role});
+  if(error){ btn.disabled=false; toast('저장하지 못했습니다: '+sbErr(error),6000); return; }
+  toast(`${name} (${role==='admin'?'관리자':'담당자'}) ${u.role?'정보를 저장했습니다.':'담당자로 등록했습니다.'}`);
+  if(Store.user && u.user_id===Store.user.id){ Store.member={...Store.member, name, dept, role}; renderAuth(); }
+  admLoad();
+});
 async function sha256Hex(buf){
   const h=await crypto.subtle.digest('SHA-256', buf);
   return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');

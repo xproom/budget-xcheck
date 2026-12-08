@@ -12,12 +12,15 @@
 | `index.html` | 대시보드 전체 (파싱·검증·차트·내보내기) |
 | `config.js` | Supabase 주소·공개 키. 비워 두면 로컬 모드(메모가 브라우저에만 저장) |
 | `supabase/schema.sql` | 표·접근 권한(RLS)·실시간 설정 |
+| `supabase/admin.sql` | 관리자 모드용 함수 (담당자 등록·역할 변경·해제) |
 
 ## Supabase 연결
 
 1. Supabase에서 새 프로젝트 생성 (지역: Seoul)
 2. SQL Editor에서 `supabase/schema.sql` 실행
-3. Authentication → Users → Add user 로 담당자 계정 생성 후, `schema.sql` 맨 아래 예시대로 `members`에 등록
-4. Project Settings → API의 Project URL과 `anon` 공개 키를 `config.js`에 입력 (`service_role` 키는 넣지 않음)
+3. 이어서 `supabase/admin.sql` 실행 (관리자 모드)
+4. Authentication → Users → Add user 로 계정 생성 후, 첫 관리자 1명만 `schema.sql` 맨 아래 예시대로 `members`에 `role = 'admin'`으로 등록
+5. 그다음부터는 관리자로 로그인 → 상단 **관리자 모드**에서 담당자를 등록·변경·해제
+6. Project Settings → API의 Project URL과 `anon` 공개 키를 `config.js`에 입력 (`service_role` 키는 넣지 않음)
 
 등록 담당자로 로그인하면, 업로드한 PDF의 조치 상태·메모가 담당자끼리 실시간으로 공유됩니다. 샘플 데이터의 메모는 공유되지 않습니다.
