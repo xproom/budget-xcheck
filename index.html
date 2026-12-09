@@ -972,15 +972,16 @@ function admRender(){
   if(ADM.err){ box.innerHTML=`<div class="adm-note" style="color:var(--bad-ink)">불러오지 못했습니다: ${esc(ADM.err)}</div>`; return; }
   if(ADM.tab==='samples'){
     const want=[SAMPLE_OBJ.result, ...SAMPLE_OBJ.spec, ...SAMPLE_OBJ.desc], have=Object.fromEntries((ADM.objs||[]).map(o=>[o.name,o]));
-    const label={[SAMPLE_OBJ.result]:'미리 계산한 검증 결과 (tools/build-sample.js로 생성)', 'spec_2-1.pdf':'사업명세서 2-1', 'spec_2-2.pdf':'사업명세서 2-2', 'desc_2-1.pdf':'주요사업설명서 2-1', 'desc_2-2.pdf':'주요사업설명서 2-2'};
+    const label={[SAMPLE_OBJ.result]:'첫 화면 검증 결과 (원문 PDF로 자동 생성)', 'spec_2-1.pdf':'사업명세서 2-1', 'spec_2-2.pdf':'사업명세서 2-2', 'desc_2-1.pdf':'주요사업설명서 2-1', 'desc_2-2.pdf':'주요사업설명서 2-2'};
     const miss=want.filter(n=>!have[n]).length;
     box.innerHTML=`<div class="adm-note">샘플 원문은 공개 사이트가 아니라 <b>Supabase 비공개 저장소</b>에 두고, 등록 담당자에게만 6시간짜리 임시 주소로 내려줍니다.
-      파일을 한꺼번에 골라 <b>올리기</b>를 누르면 이름(명세서/설명서, 2-1/2-2, .json)을 보고 알맞은 자리에 덮어씁니다.${miss?` &nbsp;<span class="badge b-warn">빠진 파일 ${miss}개</span>`:' &nbsp;<span class="badge b-ok">5개 모두 있음</span>'}</div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><input type="file" id="admSmpFiles" multiple accept=".pdf,.json" style="width:auto;flex:1;min-width:240px"><button class="btn btn-primary btn-sm" id="admSmpUp">올리기</button><span class="sub" id="admSmpMsg" style="margin:0"></span></div>
+      파일을 한꺼번에 골라 <b>올리기</b>를 누르면 이름(명세서/설명서, 2-1/2-2)을 보고 알맞은 자리에 덮어쓰고, <b>바로 4개 PDF로 다시 검증해 첫 화면 결과까지 새로 만듭니다</b>(1~2분).
+      결과만 다시 만들려면 <b>결과 다시 만들기</b>를 누르세요.${miss?` &nbsp;<span class="badge b-warn">빠진 파일 ${miss}개</span>`:' &nbsp;<span class="badge b-ok">5개 모두 있음</span>'}</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><input type="file" id="admSmpFiles" multiple accept=".pdf,.json" style="width:auto;flex:1;min-width:240px"><button class="btn btn-primary btn-sm" id="admSmpUp">올리기</button><button class="btn btn-line btn-sm" id="admSmpRe" ${want.slice(1).some(n=>!have[n])?'disabled title="원문 PDF 4개가 모두 있어야 합니다"':''}>결과 다시 만들기</button><span class="sub" id="admSmpMsg" style="margin:0"></span></div>
     <table class="grid"><thead><tr><th>저장소 파일</th><th>내용</th><th style="text-align:right">크기</th><th>올린 때</th></tr></thead><tbody>${
       want.map(n=>{ const o=have[n], sz=o&&o.metadata&&o.metadata.size; return `<tr><td class="em">${esc(n)}</td><td>${esc(label[n]||'')}</td><td style="text-align:right">${o?(sz?(sz/1048576).toFixed(1)+'MB':'-'):'<span class="badge b-warn">없음</span>'}</td><td>${o?fmtDT(o.updated_at||o.created_at):'-'}</td></tr>`; }).join('')
     }</tbody></table>`;
-    $('#admSmpUp').onclick=admUploadSamples;
+    $('#admSmpUp').onclick=admUploadSamples; $('#admSmpRe').onclick=admRebuildSample;
     return;
   }
   if(ADM.tab==='runs'){
@@ -1006,7 +1007,7 @@ function admRender(){
 function sampleTarget(name){
   const n=name.normalize('NFC');
   if(/.json$/i.test(n)) return SAMPLE_OBJ.result;
-  const part=/2s*-s*2/.test(n)?1:/2s*-s*1/.test(n)?0:-1; if(part<0) return null;
+  const part=/2\s*-\s*2/.test(n)?1:/2\s*-\s*1/.test(n)?0:-1; if(part<0) return null;
   if(/설명서|desc/i.test(n)) return SAMPLE_OBJ.desc[part];
   if(/명세서|spec/i.test(n)) return SAMPLE_OBJ.spec[part];
   return null;
@@ -1024,8 +1025,56 @@ async function admUploadSamples(){
       const {error}=await Store.sb.storage.from(SAMPLE_BUCKET).upload(p.to, body, {upsert:true, contentType:type});
       if(error) throw new Error(p.f.name+': '+sbErr(error));
     }
-    sampleSigned=null; toast(plan.length+'개 파일을 올렸습니다. 샘플을 다시 불러옵니다.'); admLoad(); loadSample();
+    sampleSigned=null;
+    // 원문 PDF를 바꿨는데 결과 파일을 같이 올리지 않았으면, 저장소의 PDF 4개로 바로 다시 검증해 결과를 만들어 둔다
+    if(plan.some(p=>p.to.endsWith('.pdf')) && !plan.some(p=>p.to===SAMPLE_OBJ.result)){
+      toast(plan.length+'개 파일을 올렸습니다. 이어서 샘플 검증 결과를 새로 만듭니다.', 5000);
+      await admRebuildSample(); return;
+    }
+    toast(plan.length+'개 파일을 올렸습니다. 샘플을 다시 불러옵니다.'); admLoad(); loadSample();
   }catch(e){ toast('올리지 못했습니다: '+(e.message||e),7000); msg.textContent=''; $('#admSmpUp').disabled=false; }
+}
+/* 저장소의 샘플 원문 PDF 4개를 브라우저에서 검증해 sample-result.json을 새로 만들어 올림 (tools/build-sample.js와 같은 형식) */
+async function buildSampleResult(){
+  const BP=window.BusanParser; if(!BP) throw new Error('부산 양식 분석기(parser-busan.js)를 불러오지 못했습니다');
+  sampleSigned=null; const su=await sampleUrls();
+  loading(true,'샘플 원문 PDF 내려받는 중…');
+  const get=async (url,n)=>{ const r=await fetch(url); if(!r.ok) throw new Error('샘플 PDF를 불러오지 못했습니다 ('+n+')'); return new File([await r.blob()], n, {type:'application/pdf'}); };
+  const sf=await Promise.all(SAMPLE_PDFS.spec.map((n,i)=>get(su.spec[i],n))), df=await Promise.all(SAMPLE_PDFS.desc.map((n,i)=>get(su.desc[i],n)));
+  const prog={done:0,total:0}, ex=async f=>({name:f.name, ...(await extractPdf(f, prog))});
+  const a=await Promise.all(sf.map(ex)), b=await Promise.all(df.map(ex));
+  if(a.some(x=>BP.sniff(x)!=='spec')) throw new Error('spec_2-1/2-2.pdf 자리에 사업명세서가 아닌 파일이 있습니다');
+  if(b.some(x=>BP.sniff(x)!=='desc')) throw new Error('desc_2-1/2-2.pdf 자리에 주요사업설명서가 아닌 파일이 있습니다');
+  loading(true,'교차 검증 중…');
+  const res=BP.run(a.map(({name,pages})=>({name,pages})), b.map(({name,pages})=>({name,pages})));
+  if(!res.items.length) throw new Error('비교할 사업을 찾지 못했습니다. 같은 회차의 명세서·설명서인지 확인해 주세요.');
+  const slim=r=>r&&{kind:r.kind, file:r.file, page:r.page, printed:r.printed, printedEnd:r.printedEnd, name:r.name, dept:r.dept, policy:r.policy, unit:r.unit, mok:r.mok,
+    specPage:r.specPage, joseo:r.joseo||undefined, amount:r.amount, lines:r.lines, linePages:r.linePages};
+  const items=res.items.map(it=>{ const o={idx:it.idx, name:it.name, code:it.code, dept:it.dept, policy:it.policy, status:it.status, note:it.note||'', key:it.key,
+      spec:slim(it.spec), desc:slim(it.desc), issues:it.issues.map(({item,...is})=>is)};
+    if(it.status==='skip' && o.desc){ o.desc.lines=o.desc.lines.slice(0,8); o.desc.linePages=o.desc.linePages.slice(0,8); }
+    return o; });
+  const sl=res.sInfo.label, dl=res.dInfo.label;
+  const out={version:1, key:await datasetKey(sf, df),
+    meta:{label:`${sl} · ${res.mainDept?res.mainDept+' ':''}사업명세서 2권 × 주요사업설명서 2권 (샘플 원문)`, specName:SAMPLE_PDFS.spec.join(', '), descName:SAMPLE_PDFS.desc.join(', '),
+      specCount:res.specCount, descCount:res.descCount, busan:true, warn: sl&&dl&&sl!==dl ? `문서 회차가 다릅니다 — 명세서 ${sl} · 설명서 ${dl}` : ''},
+    pdfs:{spec:SAMPLE_OBJ.spec, desc:SAMPLE_OBJ.desc}, items};
+  loading(true,'검증 결과 저장 중…');
+  const body=new File([JSON.stringify(out)], SAMPLE_OBJ.result, {type:'application/json'});
+  const {error}=await Store.sb.storage.from(SAMPLE_BUCKET).upload(SAMPLE_OBJ.result, body, {upsert:true, contentType:'application/json'});
+  if(error) throw new Error('결과 파일을 저장하지 못했습니다: '+sbErr(error));
+  const st={}; items.forEach(i=>st[i.status]=(st[i.status]||0)+1);
+  return {compared:items.length-(st.skip||0), ok:st.ok||0, warn:st.warn||0, severe:st.severe||0};
+}
+async function admRebuildSample(){
+  const btns=['#admSmpUp','#admSmpRe'].map(s=>$(s)).filter(Boolean), msg=$('#admSmpMsg');
+  btns.forEach(b=>b.disabled=true); if(msg) msg.textContent='샘플 검증 결과를 새로 만드는 중… (PDF 약 2,000쪽, 1~2분)';
+  try{
+    const r=await buildSampleResult();
+    sampleSigned=null; loading(false);
+    toast(`샘플 검증 결과를 새로 만들었습니다 — 비교 ${r.compared}건 · 일치 ${r.ok} · 주의 ${r.warn} · 오류 ${r.severe}`, 8000);
+    admLoad(); loadSample();
+  }catch(e){ loading(false); console.error(e); toast('샘플 결과를 만들지 못했습니다: '+(e.message||e), 8000); if(msg) msg.textContent=''; btns.forEach(b=>b.disabled=false); }
 }
 $('#btnAdmin').onclick=()=>{ if(!isAdmin()) return; $('#adminModal').classList.add('on'); admLoad(); };
 $('#admClose').onclick=()=>$('#adminModal').classList.remove('on');
