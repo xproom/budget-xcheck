@@ -1210,10 +1210,18 @@ async function sampleUrls(){
   document.querySelectorAll('#sampleLinks a[data-k]').forEach(a=>a.href=sampleSigned[a.dataset.k][+a.dataset.i]);
   return sampleSigned;
 }
+let sampleBuilding=null;
 async function loadSample(){
   try{
-    const su=await sampleUrls();
-    if(!su.result) throw new Error('저장소에 sample-result.json이 없습니다 (관리자 → 샘플 원문 → 결과 다시 만들기)');
+    let su=await sampleUrls();
+    if(!su.result){
+      /* 미리 만든 결과 파일이 없으면 원문 PDF 4개로 바로 검증해 같은 샘플을 보여 줌 (가상 데이터 대신).
+         관리자는 그 결과를 저장소에 저장해 두어 다음부터는 곧바로 뜨게 함 */
+      if(!isAdmin()) return await runSamplePdfs();
+      if(!sampleBuilding) sampleBuilding=buildSampleResult().finally(()=>{ sampleBuilding=null; loading(false); });
+      await sampleBuilding; sampleSigned=null; su=await sampleUrls();
+      if(!su.result) throw new Error('샘플 결과 파일을 만들지 못했습니다');
+    }
     const r=await fetch(su.result); if(!r.ok) throw new Error(r.status);
     const j=await r.json();
     j.items.forEach(it=>it.issues.forEach(is=>is.item=it));
