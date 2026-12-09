@@ -1325,15 +1325,15 @@ function renderCharts(){
   renderBar();
 }
 /* 소관부서 대분류: 본청 · 교육지원청 · 직속기관 · 도서관
-   'OO교육지원청 …' → 교육지원청, 'OO도서관' → 도서관, '…과'·대변인·감사관 등 본청 부서 → 본청, 그 밖(교육원·연구원·회관 등) → 직속기관 */
+   'OO교육지원청 …' → 교육지원청, 'OO도서관' → 도서관, '…과'·대변인·감사관·교육정책연구소·학교행정지원본부 → 본청, 그 밖(교육원·연구원·회관 등) → 직속기관 */
 const DEPT_GROUPS=['본청','교육지원청','직속기관','도서관'];
-const HQ_EXTRA=/^(대변인|감사관|감사관실|비서실|기획관|정책기획관|교육국|행정국|교육혁신국|안전관리국)$/;
+const HQ_EXTRA=/^(대변인|감사관|감사관실|비서실|기획관|정책기획관|교육국|행정국|교육혁신국|안전관리국|교육정책연구소|학교행정지원본부)$/;
 const grpCache=new Map();
 function deptGroup(d){
   d=(d||'').trim(); if(grpCache.has(d)) return grpCache.get(d);
   const n=d.replace(/\s+/g,'');
   const g = /교육지원청/.test(n) ? '교육지원청' : /도서관$/.test(n) ? '도서관'
-    : (/과$/.test(n) || /담당관$/.test(n) || HQ_EXTRA.test(n)) && !/(교육원|정보원|연수원|연구원|진흥원|개발원|회관|교육관|본부|연구소)/.test(n) ? '본청' : '직속기관';
+    : HQ_EXTRA.test(n) ? '본청' : (/과$/.test(n) || /담당관$/.test(n)) && !/(교육원|정보원|연수원|연구원|진흥원|개발원|회관|교육관|본부|연구소)/.test(n) ? '본청' : '직속기관';
   grpCache.set(d,g); return g;
 }
 const grpOf=it=>deptGroup(it.dept);
