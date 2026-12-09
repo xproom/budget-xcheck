@@ -1401,10 +1401,10 @@ function visibleRows(){
 function renderTable(){
   const vr=visibleRows(); S.visible=vr;
   if(!vr.length){ $('#tbody').innerHTML=`<tr><td colspan="8" class="empty">조건에 맞는 항목이 없습니다.</td></tr>`; }
-  else { const gs={}; vr.forEach(r=>{ const g=grpOf(r.it), x=gs[g]=gs[g]||{n:0,e:0,items:new Set()}; x.n++; x.items.add(r.it); if(r.is) x.e++; });
+  else { const gs={}; vr.forEach(r=>{ const g=grpOf(r.it), x=gs[g]=gs[g]||{n:0,e:0,items:new Set(),depts:new Set()}; x.n++; x.items.add(r.it); x.depts.add(r.it.dept); if(r.is) x.e++; });
   $('#tbody').innerHTML = vr.map((r,i)=>{
     const {it,is}=r, sev=is?is.sev:(it.status==='skip'?'skip':'ok'), a=is?getAct(is.id):null, g=grpOf(it);
-    const head = (i===0 || grpOf(vr[i-1].it)!==g) ? `<tr class="grp-h"><td colspan="8">${g}<small>사업 ${gs[g].items.size}건 · 오류 ${gs[g].e}건 · ${gs[g].n}행</small></td></tr>` : '';
+    const head = (i===0 || grpOf(vr[i-1].it)!==g) ? `<tr class="grp-h"><td colspan="8">${g}${gs[g].depts.size===1?`: ${esc([...gs[g].depts][0])}`:`<small>부서 ${gs[g].depts.size}곳</small>`}<small>사업 ${gs[g].items.size}건 · 오류 ${gs[g].e}건 · ${gs[g].n}행</small></td></tr>` : '';
     return head+`<tr class="sev-${sev}" data-i="${i}">
       <td><span class="badge ${SEV[sev].cls}">${SEV[sev].label}</span></td>
       <td><span class="gtag">${g}</span><br>${esc(it.dept)}</td>
