@@ -1376,9 +1376,11 @@ const FILTERS = [
   {k:'skip',label:'비교 제외',f:r=>r.it.status==='skip'},
   {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
 ];
+const HIDDEN_TABS=['UNIT','skip'];
 function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
+function qMatch(r){ const q=S.q.trim().toLowerCase(); return !q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q); }
 function renderGroups(){
-  const base=rows().filter((FILTERS.find(x=>x.k===S.filter)||FILTERS[0]).f), cnt={all:base.length}, err={all:0};
+  const base=rows().filter((FILTERS.find(x=>x.k===S.filter)||FILTERS[0]).f).filter(qMatch), cnt={all:base.length}, err={all:0};
   base.forEach(r=>{ const g=grpOf(r.it); cnt[g]=(cnt[g]||0)+1; if(r.is){ err[g]=(err[g]||0)+1; err.all++; } });
   $('#grps').innerHTML='<span class="lbl">소관 대분류</span>'+['all',...DEPT_GROUPS].map(g=>`<button class="grp ${S.grp===g?'on':''}" data-g="${g}">${g==='all'?'전체':g}<span class="n">${cnt[g]||0}</span>${err[g]?`<span class="e">오류 ${err[g]}</span>`:''}</button>`).join('');
   document.querySelectorAll('#grps .grp').forEach(b=>b.onclick=()=>setGroup(b.dataset.g));
@@ -1386,13 +1388,14 @@ function renderGroups(){
 function renderTabs(){
   renderGroups();
   const all=rows().filter(r=>S.grp==='all'||grpOf(r.it)===S.grp);
-  $('#tabs').innerHTML = FILTERS.map(f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`).join('');
+  // 단위 오류·비교 제외 탭은 표시하지 않음 (도넛에서 '단위 표기 오류'를 누른 경우에만 잠시 보임)
+  $('#tabs').innerHTML = FILTERS.filter(f=>!HIDDEN_TABS.includes(f.k) || S.filter===f.k).map(f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`).join('');
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>setFilter(b.dataset.k));
 }
 function visibleRows(){
   const f=FILTERS.find(x=>x.k===S.filter)||FILTERS[0], q=S.q.trim().toLowerCase();
   const gi=g=>DEPT_GROUPS.indexOf(g);
-  return rows().filter(f.f).filter(r=>S.grp==='all'||grpOf(r.it)===S.grp).map((r,o)=>({r,o})).sort((a,b)=>gi(grpOf(a.r.it))-gi(grpOf(b.r.it))||a.o-b.o).map(x=>x.r).filter(r=>!q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q));
+  return rows().filter(f.f).filter(r=>S.grp==='all'||grpOf(r.it)===S.grp).map((r,o)=>({r,o})).sort((a,b)=>gi(grpOf(a.r.it))-gi(grpOf(b.r.it))||a.o-b.o).map(x=>x.r).filter(qMatch);
 }
 function renderTable(){
   const vr=visibleRows(); S.visible=vr;
@@ -1672,7 +1675,12 @@ async function runSamplePdfs(){
 }
 $('#runSamplePdf').onclick=e=>{ e.preventDefault(); runSamplePdfs().catch(()=>{}); };
 $('#btnSample').onclick=async()=>{ await loadSample(); toast(S.meta.key==='sample'?'가상 샘플 데이터(20개 세부사업)로 표시했습니다.':'샘플 원문(2027년도 본예산안 PDF 4개)의 검증 결과를 표시했습니다.'); };
-$('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
+/* 검색: 한글 조합 중(ㄷ→디→딪…)에는 다시 그리지 않고, 입력이 멈춘 뒤 한 번만 그림. 표 높이를 잠시 유지해 화면이 튀지 않게 함 */
+let qTimer=null;
+function applySearch(){ const box=document.querySelector('.tscroll'); box.style.minHeight=box.offsetHeight+'px';
+  S.q=$('#q').value; renderTabs(); renderTable(); requestAnimationFrame(()=>{ box.style.minHeight=''; }); }
+$('#q').addEventListener('input', e=>{ if(e.isComposing) return; clearTimeout(qTimer); qTimer=setTimeout(applySearch, 250); });
+$('#q').addEventListener('compositionend', ()=>{ clearTimeout(qTimer); qTimer=setTimeout(applySearch, 250); });
 document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; if(S.barKey==='grp') setGroup('all'); else renderBar(); });
 
 /* =====================================================================
