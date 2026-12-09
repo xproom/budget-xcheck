@@ -160,6 +160,17 @@ table.grid{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
 .memo-dot{display:inline-block;margin-left:6px;color:var(--blue-600);font-size:12px}
 .tfoot{display:flex;gap:10px;align-items:center;padding:12px 16px;border-top:1px solid var(--line);color:var(--muted);font-size:12.5px;flex-wrap:wrap}
 .empty{padding:50px;text-align:center;color:var(--muted)}
+.grpbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:12px 16px 0}
+.grpbar .lbl{font-size:12px;font-weight:700;color:var(--muted);margin-right:4px}
+.grp{border:1px solid var(--line);background:#fff;padding:5px 12px;border-radius:99px;font-size:12.5px;font-weight:650;color:var(--text);display:inline-flex;gap:6px;align-items:center}
+.grp:hover{background:#f4f6fa}
+.grp.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.grp .n{font-size:11px;color:var(--muted)} .grp.on .n{color:rgba(255,255,255,.8)}
+.grp .e{font-size:11px;color:#dc3b30;font-weight:700} .grp.on .e{color:#ffd9d6}
+.grid tr.grp-h td{background:#eef3fb;font-weight:700;font-size:12.5px;color:var(--navy-900);padding:8px 12px;border-bottom:1px solid var(--line);cursor:default}
+.grid tr.grp-h td small{font-weight:600;color:var(--muted);margin-left:8px}
+.gtag{display:inline-block;font-size:10.5px;font-weight:700;color:#2563eb;background:#eef4ff;border-radius:5px;padding:0 5px;margin-bottom:2px}
+.bar-back{border:0;background:none;color:#2563eb;font-size:12px;font-weight:650;padding:0;margin-left:8px;cursor:pointer}
 
 .rules{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
 .rule{padding:14px 16px;font-size:12.5px;color:var(--text-2)}
@@ -394,8 +405,8 @@ body.docmode{background:#d9dee7}
     </div>
     <div class="card chart-card">
       <div class="chart-head">
-        <div class="grow"><h3 id="barTitle">부서별 오류 현황</h3><div class="cap">심각·주의 건수 (사업이 아닌 오류 건 기준)</div></div>
-        <div class="seg" id="barSeg"><button class="on" data-k="dept">부서별</button><button data-k="policy">정책사업별</button></div>
+        <div class="grow"><h3 id="barTitle">대분류별 오류 현황</h3><div class="cap">심각·주의 건수 (사업이 아닌 오류 건 기준)</div></div>
+        <div class="seg" id="barSeg"><button class="on" data-k="grp">대분류</button><button data-k="dept">부서별</button><button data-k="policy">정책사업별</button></div>
       </div>
       <div class="barbox"><canvas id="chBar"></canvas></div>
     </div>
@@ -403,6 +414,7 @@ body.docmode{background:#d9dee7}
 
   <div class="sec-title"><h2>상세 검증 결과</h2><span class="sub">행을 누르면 두 문서의 원문을 나란히 대조합니다</span></div>
   <section class="card tbl-card">
+    <div class="grpbar" id="grps"></div>
     <div class="toolbar">
       <div class="tabs" id="tabs"></div>
       <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="사업명·부서명·코드 검색"></div>
@@ -828,7 +840,7 @@ function finish(it){
 /* =====================================================================
    4. 상태 · 저장소
    ===================================================================== */
-let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'dept', pdf:{spec:[],desc:[]}};
+let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'grp', grp:'all', pdf:{spec:[],desc:[]}};
 const charts = {};
 /* 조치 상태·메모 저장소
    - 공유 모드: config.js에 Supabase가 설정되어 있고, 등록 담당자로 로그인했으며, 업로드한 PDF일 때 → Supabase(actions 표) + 실시간 동기화
@@ -1184,7 +1196,7 @@ function applyResult(items, meta){
   const ord={severe:0,warn:1,ok:2,skip:3};
   items.sort((a,b)=> ord[a.status]-ord[b.status] || a.dept.localeCompare(b.dept,'ko') || a.idx-b.idx);
   S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta=meta;
-  S.filter='all'; S.q=''; $('#q').value='';
+  S.filter='all'; S.q=''; S.grp='all'; $('#q').value='';
   $('#datasetLabel').textContent = meta.label;
   const w=$('#docWarn'); w.hidden=!meta.warn; w.title=meta.warn||''; w.querySelector('span:last-child').textContent=meta.warn||'';
   renderAll();
@@ -1312,19 +1324,42 @@ function renderCharts(){
     onClick:(e,els)=>{ if(els.length) setFilter(keys[els[0].index],true); }}});
   renderBar();
 }
+/* 소관부서 대분류: 본청 · 교육지원청 · 직속기관 · 도서관
+   'OO교육지원청 …' → 교육지원청, 'OO도서관' → 도서관, '…과'·대변인·감사관 등 본청 부서 → 본청, 그 밖(교육원·연구원·회관 등) → 직속기관 */
+const DEPT_GROUPS=['본청','교육지원청','직속기관','도서관'];
+const HQ_EXTRA=/^(대변인|감사관|감사관실|비서실|기획관|정책기획관|교육국|행정국|교육혁신국|안전관리국)$/;
+const grpCache=new Map();
+function deptGroup(d){
+  d=(d||'').trim(); if(grpCache.has(d)) return grpCache.get(d);
+  const n=d.replace(/\s+/g,'');
+  const g = /교육지원청/.test(n) ? '교육지원청' : /도서관$/.test(n) ? '도서관'
+    : (/과$/.test(n) || /담당관$/.test(n) || HQ_EXTRA.test(n)) && !/(교육원|정보원|연수원|연구원|진흥원|개발원|회관|교육관|본부|연구소)/.test(n) ? '본청' : '직속기관';
+  grpCache.set(d,g); return g;
+}
+const grpOf=it=>deptGroup(it.dept);
+function setGroup(g, scroll){ S.grp=g; renderBar(); renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
 function renderBar(){
   if(!window.Chart) return;
-  const k=S.barKey, groups={};
-  S.items.filter(it=>it.status!=='skip').forEach(it=>{ const g=it[k]||'미상'; groups[g]=groups[g]||{severe:0,warn:0,items:0}; groups[g].items++; it.issues.forEach(i=>groups[g][i.sev]++); });
-  const labels=Object.keys(groups).sort((a,b)=>(groups[b].severe+groups[b].warn)-(groups[a].severe+groups[a].warn) || groups[b].items-groups[a].items);
-  $('#barTitle').textContent = k==='dept'?'부서별 오류 현황':'정책사업별 오류 현황';
-  const data={labels, datasets:[
+  const k=S.barKey, groups={}, inGrp=it=>k==='grp'||S.grp==='all'||grpOf(it)===S.grp;
+  S.items.filter(it=>it.status!=='skip' && inGrp(it)).forEach(it=>{ const g=(k==='grp'?grpOf(it):it[k])||'미상'; groups[g]=groups[g]||{severe:0,warn:0,items:0}; groups[g].items++; it.issues.forEach(i=>groups[g][i.sev]++); });
+  const gi=l=>k==='dept'&&S.grp==='all'?DEPT_GROUPS.indexOf(deptGroup(l)):0;
+  const labels = k==='grp' ? DEPT_GROUPS.filter(g=>groups[g])
+    : Object.keys(groups).filter(l=>!(k==='dept'&&S.grp==='all') || groups[l].severe+groups[l].warn>0).sort((a,b)=>gi(a)-gi(b) || (groups[b].severe+groups[b].warn)-(groups[a].severe+groups[a].warn) || groups[b].items-groups[a].items);
+  const sub = k!=='grp' && S.grp!=='all' ? S.grp+' · ' : '';
+  $('#barTitle').innerHTML = esc(sub+(k==='grp'?'대분류별 오류 현황':k==='dept'?'부서별 오류 현황':'정책사업별 오류 현황'))
+    + (sub?'<button class="bar-back" id="barBack">전체 대분류 보기</button>':'');
+  if(sub) $('#barBack').onclick=()=>{ S.barKey='grp'; document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x.dataset.k==='grp')); setGroup('all'); };
+  // 교육지원청 안 부서는 'OO교육지원청 OO과'가 길어 축에는 줄여 표시
+  const short=l=>k==='dept'&&S.grp!=='all' ? l.replace(/^(\S+)교육지원청\s*/,'$1 ') : l;
+  const data={labels:labels.map(short), datasets:[
     {label:'심각', data:labels.map(l=>groups[l].severe), backgroundColor:'#f0645a', borderRadius:5, maxBarThickness:34},
     {label:'주의', data:labels.map(l=>groups[l].warn), backgroundColor:'#f5b335', borderRadius:5, maxBarThickness:34}]};
   const opts={maintainAspectRatio:false, scales:{x:{stacked:true,grid:{display:false},ticks:{autoSkip:false,maxRotation:40,font:{size:11.5}}}, y:{stacked:true,beginAtZero:true,ticks:{precision:0},grid:{color:'#eef1f6'}}},
     plugins:{legend:{position:'top',align:'end',labels:{boxWidth:10,boxHeight:10,useBorderRadius:true,borderRadius:3}},
-      tooltip:{callbacks:{afterBody:(c)=>`검증 사업 ${groups[c[0].label].items}건`}}},
-    onClick:(e,els)=>{ if(els.length){ S.q=labels[els[0].index]; $('#q').value=S.q; S.filter='all'; renderTabs(); renderTable(); document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); } }};
+      tooltip:{callbacks:{title:(c)=>labels[c[0].dataIndex], afterBody:(c)=>`검증 사업 ${groups[labels[c[0].dataIndex]].items}건`+(k==='grp'?' · 누르면 이 대분류의 부서별 현황':'')}}},
+    onClick:(e,els)=>{ if(!els.length) return;
+      if(k==='grp'){ S.barKey='dept'; document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x.dataset.k==='dept')); setGroup(labels[els[0].index], false); return; }
+      if(els.length){ S.q=labels[els[0].index]; $('#q').value=S.q; S.filter='all'; renderTabs(); renderTable(); document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); } }};
   if(charts.b){ charts.b.data=data; charts.b.options=opts; charts.b.update(); } else charts.b=new Chart($('#chBar'),{type:'bar',data,options:opts});
 }
 
@@ -1342,30 +1377,40 @@ const FILTERS = [
   {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
 ];
 function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
+function renderGroups(){
+  const base=rows().filter((FILTERS.find(x=>x.k===S.filter)||FILTERS[0]).f), cnt={all:base.length}, err={all:0};
+  base.forEach(r=>{ const g=grpOf(r.it); cnt[g]=(cnt[g]||0)+1; if(r.is){ err[g]=(err[g]||0)+1; err.all++; } });
+  $('#grps').innerHTML='<span class="lbl">소관 대분류</span>'+['all',...DEPT_GROUPS].map(g=>`<button class="grp ${S.grp===g?'on':''}" data-g="${g}">${g==='all'?'전체':g}<span class="n">${cnt[g]||0}</span>${err[g]?`<span class="e">오류 ${err[g]}</span>`:''}</button>`).join('');
+  document.querySelectorAll('#grps .grp').forEach(b=>b.onclick=()=>setGroup(b.dataset.g));
+}
 function renderTabs(){
-  const all=rows();
+  renderGroups();
+  const all=rows().filter(r=>S.grp==='all'||grpOf(r.it)===S.grp);
   $('#tabs').innerHTML = FILTERS.map(f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`).join('');
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>setFilter(b.dataset.k));
 }
 function visibleRows(){
   const f=FILTERS.find(x=>x.k===S.filter)||FILTERS[0], q=S.q.trim().toLowerCase();
-  return rows().filter(f.f).filter(r=>!q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q));
+  const gi=g=>DEPT_GROUPS.indexOf(g);
+  return rows().filter(f.f).filter(r=>S.grp==='all'||grpOf(r.it)===S.grp).map((r,o)=>({r,o})).sort((a,b)=>gi(grpOf(a.r.it))-gi(grpOf(b.r.it))||a.o-b.o).map(x=>x.r).filter(r=>!q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q));
 }
 function renderTable(){
   const vr=visibleRows(); S.visible=vr;
   if(!vr.length){ $('#tbody').innerHTML=`<tr><td colspan="8" class="empty">조건에 맞는 항목이 없습니다.</td></tr>`; }
-  else $('#tbody').innerHTML = vr.map((r,i)=>{
-    const {it,is}=r, sev=is?is.sev:(it.status==='skip'?'skip':'ok'), a=is?getAct(is.id):null;
-    return `<tr class="sev-${sev}" data-i="${i}">
+  else { const gs={}; vr.forEach(r=>{ const g=grpOf(r.it), x=gs[g]=gs[g]||{n:0,e:0,items:new Set()}; x.n++; x.items.add(r.it); if(r.is) x.e++; });
+  $('#tbody').innerHTML = vr.map((r,i)=>{
+    const {it,is}=r, sev=is?is.sev:(it.status==='skip'?'skip':'ok'), a=is?getAct(is.id):null, g=grpOf(it);
+    const head = (i===0 || grpOf(vr[i-1].it)!==g) ? `<tr class="grp-h"><td colspan="8">${g}<small>사업 ${gs[g].items.size}건 · 오류 ${gs[g].e}건 · ${gs[g].n}행</small></td></tr>` : '';
+    return head+`<tr class="sev-${sev}" data-i="${i}">
       <td><span class="badge ${SEV[sev].cls}">${SEV[sev].label}</span></td>
-      <td>${esc(it.dept)}</td>
+      <td><span class="gtag">${g}</span><br>${esc(it.dept)}</td>
       <td class="nm"><b>${esc(it.name)}</b><small>${esc(it.code||'')} · ${esc(it.policy)}</small></td>
       <td>${is?`<span class="type"><i style="background:${TYPES[is.type].color}"></i>${TYPES[is.type].label}</span><div style="font-size:11.5px;color:var(--muted)">${esc(is.title)}</div>`:'<span style="color:var(--muted)">—</span>'}</td>
       <td class="val mono">${is?esc(is.specText):esc(it.spec&&it.spec.amount?'예산액 '+fmtK(it.spec.amount.won):'')}${pgRef('명세서',it.spec, sev==='skip'&&it.desc&&it.desc.specPage?it.desc.specPage+'쪽 (미포함)':'')}</td>
       <td class="val mono">${is?esc(is.descText):esc(it.desc&&it.desc.amount?(S.meta.busan?'예산안 ':'총사업비 ')+fmtK(it.desc.amount.won):'')}${pgRef('설명서',it.desc)}</td>
       <td class="reason">${is?esc(is.reason):sev==='skip'?'<span style="color:var(--muted)">비교하지 않음</span>':'<span style="color:var(--ok-ink)">두 문서 기재 내용 일치</span>'}${it.note?'<span class="note">'+esc(it.note)+'</span>':''}</td>
       <td>${is?`<select class="act-sel s-${a.status}" data-id="${esc(is.id)}">${ACTIONS.map(x=>`<option value="${x.v}" ${a.status===x.v?'selected':''}>${x.label}</option>`).join('')}</select>${a.memo?'<span class="memo-dot" title="'+esc(a.memo)+'">✎</span>':''}`:''}</td>
-    </tr>`; }).join('');
+    </tr>`; }).join(''); }
   document.querySelectorAll('#tbody tr[data-i]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('select')) return; openModal(+tr.dataset.i); });
   document.querySelectorAll('#tbody .act-sel').forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ setAct(sel.dataset.id,{status:sel.value}); sel.className='act-sel s-'+sel.value; renderFoot(); renderTabs(); }; });
   renderFoot();
@@ -1628,7 +1673,7 @@ async function runSamplePdfs(){
 $('#runSamplePdf').onclick=e=>{ e.preventDefault(); runSamplePdfs().catch(()=>{}); };
 $('#btnSample').onclick=async()=>{ await loadSample(); toast(S.meta.key==='sample'?'가상 샘플 데이터(20개 세부사업)로 표시했습니다.':'샘플 원문(2027년도 본예산안 PDF 4개)의 검증 결과를 표시했습니다.'); };
 $('#q').oninput=e=>{ S.q=e.target.value; renderTable(); };
-document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; renderBar(); });
+document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x===b)); S.barKey=b.dataset.k; if(S.barKey==='grp') setGroup('all'); else renderBar(); });
 
 /* =====================================================================
    8. 내보내기 : 엑셀 · CSV · 인쇄 리포트
@@ -1636,17 +1681,17 @@ document.querySelectorAll('#barSeg button').forEach(b=>b.onclick=()=>{ document.
 function exportRows(){
   const acts=getActs();
   return S.issues.map((is,i)=>{ const a=acts[is.id]||{}; return {
-    '번호':i+1, '심각도':SEV[is.sev].label, '소관부서':is.item.dept, '정책사업':is.item.policy, '세부사업명':is.item.name, '사업코드':is.item.code||'',
+    '번호':i+1, '심각도':SEV[is.sev].label, '대분류':deptGroup(is.item.dept), '소관부서':is.item.dept, '정책사업':is.item.policy, '세부사업명':is.item.name, '사업코드':is.item.code||'',
     '오류 유형':TYPES[is.type].label, '오류 항목':is.title, '명세서 기재 내용':is.specText, '설명서 기재 내용':is.descText, '차액/상세 사유':is.reason,
     '차액(원)':is.diffWon||'', '명세서 쪽':pgLabel(is.item.spec), '설명서 쪽':pgLabel(is.item.desc),
     '조치 상태':(ACTIONS.find(x=>x.v===(a.status||'none'))||ACTIONS[0]).label, '조치 메모':a.memo||'' }; });
 }
 function deptSummary(){
   const acts=getActs(), g={};
-  S.items.filter(it=>it.status!=='skip').forEach(it=>{ const d=g[it.dept]=g[it.dept]||{'소관부서':it.dept,'검증 사업':0,'오류 사업':0,'심각':0,'주의':0,'조치 완료':0};
+  S.items.filter(it=>it.status!=='skip').forEach(it=>{ const d=g[it.dept]=g[it.dept]||{'대분류':deptGroup(it.dept), '소관부서':it.dept,'검증 사업':0,'오류 사업':0,'심각':0,'주의':0,'조치 완료':0};
     d['검증 사업']++; if(it.issues.length) d['오류 사업']++;
     it.issues.forEach(is=>{ d[is.sev==='severe'?'심각':'주의']++; if(['fixed','nofix'].includes((acts[is.id]||{}).status)) d['조치 완료']++; }); });
-  return Object.values(g).sort((a,b)=>(b['심각']+b['주의'])-(a['심각']+a['주의']));
+  return Object.values(g).sort((a,b)=>DEPT_GROUPS.indexOf(a['대분류'])-DEPT_GROUPS.indexOf(b['대분류']) || (b['심각']+b['주의'])-(a['심각']+a['주의']));
 }
 const stamp=()=>{ const d=new Date(); return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}`; };
 function download(blob, name){ const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
