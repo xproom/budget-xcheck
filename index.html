@@ -120,14 +120,30 @@ main{padding:22px 0 60px}
 /* ---------- Table ---------- */
 .tbl-card{overflow:hidden}
 .toolbar{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
 .tab{border:1px solid transparent;background:transparent;padding:6px 11px;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted);display:inline-flex;gap:6px;align-items:center}
 .tab:hover{background:#f4f6fa}
 .tab.on{background:var(--navy-900);color:#fff}
 .tab .n{font-size:11px;padding:0 6px;border-radius:99px;background:rgba(127,140,170,.16);line-height:17px}
-.tgrp{display:inline-flex;align-items:center;gap:2px;margin:0 6px 0 0}
-.tpar{font-size:22px;font-weight:300;color:#9aa6bd;line-height:1;margin:0 2px}
-.tsep{color:#c5cede;margin:0 2px}
+/* 오류 묶음: [오류 전체 ▸ 금액 불일치 · 산출기초 오류 · 사업명·목 불일치] + 아래 비율 막대 */
+.errbox{position:relative;display:inline-flex;align-items:stretch;border:1px solid #f4cfcb;background:linear-gradient(180deg,#fff8f7,#fff);border-radius:13px;padding:4px 4px 9px;margin-right:8px;transition:border-color .15s,box-shadow .15s}
+.errbox.act{border-color:#ef8a82;box-shadow:0 0 0 3px rgba(240,100,90,.10)}
+.errbox .tab.all{background:#fff;border:1px solid #f1c3be;color:#b42318;font-weight:750;padding:6px 13px;border-radius:10px}
+.errbox .tab.all .n{background:#fde4e1;color:#b42318;font-weight:700}
+.errbox .tab.all:hover{background:#fff1ef}
+.errbox .tab.all.on{background:#dc3b30;border-color:#dc3b30;color:#fff}
+.errbox .tab.all.on .n{background:rgba(255,255,255,.22);color:#fff}
+.errbox .inc{display:inline-flex;align-items:center;gap:4px;margin:0 6px 0 8px;font-size:11px;font-weight:700;color:#c26b63;white-space:nowrap}
+.errbox .inc svg{width:14px;height:14px}
+.errbox .subs{display:inline-flex;align-items:center;gap:2px;background:#fff;border:1px dashed #f1c3be;border-radius:10px;padding:2px}
+.errbox .tab.sub{padding:5px 10px;border-radius:8px;color:#4b5770}
+.errbox .tab.sub i{width:8px;height:8px;border-radius:3px;display:inline-block}
+.errbox .tab.sub:hover{background:#f6f7fb}
+.errbox .tab.sub.on{background:var(--tc);border-color:var(--tc);color:#fff}
+.errbox .tab.sub.on i{background:#fff!important}
+.errbox .tab.sub.on .n{background:rgba(255,255,255,.22)}
+.errbox .ratio{position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:99px;display:flex;overflow:hidden;background:#f6e3e1}
+.errbox .ratio span{height:100%}
 .tab.on .n{background:rgba(255,255,255,.18)}
 .search{margin-left:auto;position:relative}
 .search input{border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 34px;width:260px;background:#fafbfd;outline:none}
@@ -1396,8 +1412,15 @@ function renderTabs(){
   // 표시: 오류 전체 ( 금액 불일치 | 산출기초 오류 | 사업명·목 불일치 )  정상  미조치
   const tab=f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`;
   const vis=FILTERS.filter(f=>!HIDDEN_TABS.includes(f.k) || S.filter===f.k), isT=f=>!!TYPES[f.k];
-  const types=vis.filter(isT).map(tab).join('<span class="tsep">|</span>');
-  $('#tabs').innerHTML = vis.filter(f=>f.k==='err').map(tab).join('') + `<span class="tgrp"><span class="tpar">(</span>${types}<span class="tpar">)</span></span>`
+  const errF=FILTERS.find(f=>f.k==='err'), nErr=all.filter(errF.f).length, tf=vis.filter(isT);
+  const sub=f=>{ const c=TYPES[f.k].color, n=all.filter(f.f).length;
+    return `<button class="tab sub ${S.filter===f.k?'on':''}" data-k="${f.k}" style="--tc:${c}" title="오류 전체 중 ${f.label} ${n}건"><i style="background:${c}"></i>${f.label}<span class="n">${n}</span></button>`; };
+  const ratio=nErr ? tf.map(f=>{ const n=all.filter(f.f).length; return n?`<span style="width:${n/nErr*100}%;background:${TYPES[f.k].color}"></span>`:''; }).join('') : '';
+  $('#tabs').innerHTML = `<div class="errbox ${S.filter==='err'||TYPES[S.filter]?'act':''}">
+      <button class="tab all ${S.filter==='err'?'on':''}" data-k="err">${errF.label}<span class="n">${nErr}</span></button>
+      <span class="inc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>유형별</span>
+      <span class="subs">${tf.map(sub).join('')}</span>
+      <span class="ratio" title="오류 유형 비율">${ratio}</span></div>`
     + vis.filter(f=>f.k!=='err' && !isT(f)).map(tab).join('');
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>setFilter(b.dataset.k));
 }
