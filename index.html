@@ -840,7 +840,7 @@ function finish(it){
 /* =====================================================================
    4. 상태 · 저장소
    ===================================================================== */
-let S = {items:[], issues:[], meta:{}, filter:'all', q:'', barKey:'grp', grp:'all', pdf:{spec:[],desc:[]}};
+let S = {items:[], issues:[], meta:{}, filter:'err', q:'', barKey:'grp', grp:'all', pdf:{spec:[],desc:[]}};
 const charts = {};
 /* 조치 상태·메모 저장소
    - 공유 모드: config.js에 Supabase가 설정되어 있고, 등록 담당자로 로그인했으며, 업로드한 PDF일 때 → Supabase(actions 표) + 실시간 동기화
@@ -1196,7 +1196,7 @@ function applyResult(items, meta){
   const ord={severe:0,warn:1,ok:2,skip:3};
   items.sort((a,b)=> ord[a.status]-ord[b.status] || a.dept.localeCompare(b.dept,'ko') || a.idx-b.idx);
   S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta=meta;
-  S.filter='all'; S.q=''; S.grp='all'; $('#q').value='';
+  S.filter='err'; S.q=''; S.grp='all'; $('#q').value='';
   $('#datasetLabel').textContent = meta.label;
   const w=$('#docWarn'); w.hidden=!meta.warn; w.title=meta.warn||''; w.querySelector('span:last-child').textContent=meta.warn||'';
   renderAll();
@@ -1359,7 +1359,7 @@ function renderBar(){
       tooltip:{callbacks:{title:(c)=>labels[c[0].dataIndex], afterBody:(c)=>`검증 사업 ${groups[labels[c[0].dataIndex]].items}건`+(k==='grp'?' · 누르면 이 대분류의 부서별 현황':'')}}},
     onClick:(e,els)=>{ if(!els.length) return;
       if(k==='grp'){ S.barKey='dept'; document.querySelectorAll('#barSeg button').forEach(x=>x.classList.toggle('on',x.dataset.k==='dept')); setGroup(labels[els[0].index], false); return; }
-      if(els.length){ S.q=labels[els[0].index]; $('#q').value=S.q; S.filter='all'; renderTabs(); renderTable(); document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); } }};
+      if(els.length){ S.q=labels[els[0].index]; $('#q').value=S.q; S.filter='err'; renderTabs(); renderTable(); document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); } }};
   if(charts.b){ charts.b.data=data; charts.b.options=opts; charts.b.update(); } else charts.b=new Chart($('#chBar'),{type:'bar',data,options:opts});
 }
 
@@ -1369,14 +1369,15 @@ function rows(){
   return out;
 }
 const FILTERS = [
+  {k:'err',label:'오류 전체',f:r=>!!r.is},
   {k:'all',label:'전체 보기',f:r=>r.it.status!=='skip'},
-  {k:'err',label:'오류만 보기',f:r=>!!r.is},
   ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k})),
   {k:'ok',label:'정상',f:r=>!r.is && r.it.status==='ok'},
   {k:'skip',label:'비교 제외',f:r=>r.it.status==='skip'},
   {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
 ];
-const HIDDEN_TABS=['UNIT','skip'];
+// 정상 사업은 '정상' 탭을 골랐을 때만 보임 → 정상까지 섞이는 '전체 보기'·단위 오류·비교 제외 탭은 숨김
+const HIDDEN_TABS=['all','UNIT','skip'];
 function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scroll) document.querySelector('.tbl-card').scrollIntoView({behavior:'smooth',block:'start'}); }
 function qMatch(r){ const q=S.q.trim().toLowerCase(); return !q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q); }
 function renderGroups(){
