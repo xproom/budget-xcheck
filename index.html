@@ -892,15 +892,20 @@ const Store = {
   },
   /* 업로드 PDF 검증 결과를 이력으로 남김 (PDF 원본은 저장하지 않음) */
   async saveRun(){
-    if(!this.shared || !S.items.length || S.meta.key!==this.key) return;
-    const m=S.meta, key=this.key;
-    const {error:e1}=await this.sb.from('runs').upsert({dataset_hash:key, label:m.label, spec_name:m.specName, desc_name:m.descName,
-      item_count:S.items.length, issue_count:S.issues.length, severe_count:S.issues.filter(i=>i.sev==='severe').length, updated_at:new Date().toISOString()});
+    if(!this.shared || !S.items.length || S.meta.key!==this.key || S.meta.source==='history') return;
+    const m=S.meta, key=this.key, cnt=s=>S.items.filter(i=>i.status===s).length;
+    const run={dataset_hash:key, label:m.label, spec_name:m.specName, desc_name:m.descName,
+      item_count:S.items.length, issue_count:S.issues.length, severe_count:S.issues.filter(i=>i.sev==='severe').length, updated_at:new Date().toISOString()};
+    const ext={ok_count:cnt('ok'), skip_count:cnt('skip'), spec_count:m.specCount??null, desc_count:m.descCount??null, busan:!!m.busan};
+    let {error:e1}=await this.sb.from('runs').upsert({...run, ...ext});
+    if(e1 && /column/i.test(e1.message||'')) ({error:e1}=await this.sb.from('runs').upsert(run)); // history.sql 적용 전 DB
     if(e1){ console.error(e1); return; }
     await this.sb.from('issues').delete().eq('dataset_hash',key);
     if(S.issues.length){
-      const {error:e2}=await this.sb.from('issues').insert(S.issues.map(i=>({dataset_hash:key, issue_key:i.id, dept:i.item.dept, item_name:i.item.name, item_code:i.item.code||'',
-        type:i.type, sev:i.sev, title:i.title, spec_text:i.specText, desc_text:i.descText, reason:i.reason, diff_won:i.diffWon})));
+      const base=i=>({dataset_hash:key, issue_key:i.id, dept:i.item.dept, item_name:i.item.name, item_code:i.item.code||'',
+        type:i.type, sev:i.sev, title:i.title, spec_text:i.specText, desc_text:i.descText, reason:i.reason, diff_won:i.diffWon});
+      let {error:e2}=await this.sb.from('issues').insert(S.issues.map(i=>({...base(i), policy:i.item.policy||'', spec_page:pgLabel(i.item.spec), desc_page:pgLabel(i.item.desc)})));
+      if(e2 && /column/i.test(e2.message||'')) ({error:e2}=await this.sb.from('issues').insert(S.issues.map(base)));
       if(e2) console.error(e2);
     }
   }
@@ -985,8 +990,8 @@ function admRender(){
     return;
   }
   if(ADM.tab==='runs'){
-    box.innerHTML = ADM.runs.length ? `<table class="grid"><thead><tr><th>검증일시</th><th>대상</th><th>올린 파일</th><th style="text-align:right">비교 사업</th><th style="text-align:right">오류</th><th style="text-align:right">심각</th></tr></thead><tbody>${
-      ADM.runs.map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.updated_at)}</td><td>${esc(r.label||'-')}</td><td><div class="sub" style="margin:0">명세서: ${esc(r.spec_name||'-')}</div><div class="sub">설명서: ${esc(r.desc_name||'-')}</div></td><td style="text-align:right">${fmt(r.item_count)}</td><td style="text-align:right">${fmt(r.issue_count)}</td><td style="text-align:right;color:${r.severe_count?'var(--bad-ink)':'inherit'};font-weight:${r.severe_count?700:400}">${fmt(r.severe_count)}</td></tr>`).join('')
+    box.innerHTML = ADM.runs.length ? `<table class="grid"><thead><tr><th>검증일시</th><th>대상</th><th>올린 파일</th><th style="text-align:right">비교 사업</th><th style="text-align:right">오류</th><th style="text-align:right">심각</th><th></th></tr></thead><tbody>${
+      ADM.runs.map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.updated_at)}</td><td>${esc(r.label||'-')}</td><td><div class="sub" style="margin:0">명세서: ${esc(r.spec_name||'-')}</div><div class="sub">설명서: ${esc(r.desc_name||'-')}</div></td><td style="text-align:right">${fmt(r.item_count)}</td><td style="text-align:right">${fmt(r.issue_count)}</td><td style="text-align:right;color:${r.severe_count?'var(--bad-ink)':'inherit'};font-weight:${r.severe_count?700:400}">${fmt(r.severe_count)}</td><td style="text-align:right"><button class="btn btn-line btn-sm a-open" data-h="${esc(r.dataset_hash)}" title="이 검증 결과를 대시보드에 띄웁니다">대시보드에서 열기</button></td></tr>`).join('')
     }</tbody></table>` : '<div class="adm-note">아직 저장된 검증 이력이 없습니다. 등록 담당자가 로그인한 상태에서 PDF를 검증하면 여기에 쌓입니다.</div>';
     return;
   }
@@ -1083,6 +1088,9 @@ $('#adminModal').addEventListener('click',e=>{ if(e.target.id==='adminModal') $(
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && $('#adminModal').classList.contains('on')) $('#adminModal').classList.remove('on'); });
 $('#admTabs').onclick=e=>{ const b=e.target.closest('.tab'); if(!b||b.dataset.t===ADM.tab) return; ADM.tab=b.dataset.t; admLoad(); };
 $('#admBody').addEventListener('click', async e=>{
+  const op=e.target.closest('.a-open');
+  if(op){ op.disabled=true; try{ await openRun(op.dataset.h); $('#adminModal').classList.remove('on'); window.scrollTo({top:0,behavior:'smooth'}); }
+    catch(err){ toast('이력을 열지 못했습니다: '+(err.message||err),7000); } finally{ op.disabled=false; } return; }
   const btn=e.target.closest('.a-save,.a-del'); if(!btn) return;
   const tr=btn.closest('tr'), u=ADM.users[+tr.dataset.i]; if(!u) return;
   if(btn.classList.contains('a-del')){
@@ -1182,6 +1190,36 @@ async function loadSample(){
     return applyResult(j.items, {...j.meta, key:j.key, source:'sample'});
   }catch(e){ console.warn('샘플 결과를 불러오지 못해 가상 데이터로 표시합니다', e); return loadMockSample(); }
 }
+/* 검증 이력(runs·issues 표)을 대시보드로 다시 띄움. 원문 텍스트는 저장하지 않으므로 오류 항목과 요약만 보이고,
+   조치 상태·메모는 같은 데이터(dataset_hash)로 이어서 공유됨 */
+async function openRun(hash){
+  if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
+  loading(true,'검증 이력 불러오는 중…');
+  try{
+    const {data:run,error:e1}=await Store.sb.from('runs').select('*').eq('dataset_hash',hash).maybeSingle();
+    if(e1) throw e1; if(!run) throw new Error('이력을 찾지 못했습니다');
+    const {data:iss,error:e2}=await Store.sb.from('issues').select('*').eq('dataset_hash',hash).limit(5000);
+    if(e2) throw e2;
+    const groups=new Map();
+    (iss||[]).forEach(r=>{ if(!TYPES[r.type]) return;
+      const k=[r.dept||'',r.item_name||'',r.item_code||''].join('|');
+      if(!groups.has(k)) groups.set(k,{idx:groups.size, name:r.item_name||'', code:r.item_code||'', dept:r.dept||'', policy:r.policy||'', note:'', key:k, issues:[],
+        spec:{pageText:r.spec_page||'', policy:r.policy||'', unit:''}, desc:{pageText:r.desc_page||'', policy:r.policy||'', unit:''}});
+      const it=groups.get(k);
+      it.issues.push({id:r.issue_key, item:it, type:r.type, sev:r.sev==='severe'?'severe':'warn', marks:{spec:[],desc:[]}, title:r.title||'', specText:r.spec_text||'', descText:r.desc_text||'',
+        reason:r.reason||'', diffWon:r.diff_won!=null?Number(r.diff_won):null});
+    });
+    const items=[...groups.values()].map(it=>({...it, status:it.issues.some(i=>i.sev==='severe')?'severe':'warn'}));
+    items.forEach(it=>it.issues.forEach(i=>i.item=it));
+    S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=null; setFiles(null);
+    const skip=run.skip_count, ok=run.ok_count;
+    const r=applyResult(items, {key:hash, source:'history', busan:!!run.busan, specName:run.spec_name, descName:run.desc_name,
+      label:`검증 이력 · ${fmtDT(run.updated_at)} · ${run.label||''}`, specCount:run.spec_count, descCount:run.desc_count,
+      hist:{at:run.updated_at, total:run.item_count, ok:ok??null, skip:skip??null}});
+    toast(`검증 이력을 불러왔습니다 — 오류 ${r.issues}건${ok==null?' · 이 이력은 정상 건수가 저장되기 전 것이라 일치율은 표시하지 않습니다':''}. 원문 대조는 같은 PDF를 다시 올려 검증하면 볼 수 있습니다.`, 8000);
+    return r;
+  }finally{ loading(false); }
+}
 function loadMockSample(){
   S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=null; setFiles(null);
   const r=runPipeline(mockPages('spec').map(p=>p.map(l=>l.t)), mockPages('desc').map(p=>p.map(l=>l.t)), {key:'sample', label:'샘플 데이터 · 2027년도 본예산안 (20개 세부사업)', source:'sample'});
@@ -1194,9 +1232,11 @@ function loadMockSample(){
 function renderAll(){ renderKpis(); renderCharts(); renderTabs(); renderTable(); }
 
 function renderKpis(){
-  const skip=S.items.filter(i=>i.status==='skip').length, n=S.items.length-skip, ok=S.items.filter(i=>i.status==='ok').length;
+  let skip=S.items.filter(i=>i.status==='skip').length, n=S.items.length-skip, ok=S.items.filter(i=>i.status==='ok').length;
+  const h=S.meta.hist; // 검증 이력: 정상·제외 사업 목록은 저장하지 않으므로 저장된 건수로 계산
+  if(h){ if(h.skip!=null){ skip=h.skip; n=h.total-skip; ok=h.ok; } else { skip=0; n=h.total; ok=null; } }
   const sev=S.issues.filter(i=>i.sev==='severe').length, warn=S.issues.length-sev;
-  const rate = n? ok/n*100 : 0;
+  const rate = n&&ok!=null? ok/n*100 : 0;
   let money=0, amt=0, calc=0;
   S.items.forEach(it=>{ const ds=it.issues.filter(i=>i.diffWon); if(ds.length) money+=Math.max(...ds.map(i=>i.diffWon));
     it.issues.forEach(i=>{ if(i.type==='AMOUNT'&&i.diffWon) amt++; if(i.type==='CALC'&&i.diffWon) calc++; }); });
@@ -1204,11 +1244,11 @@ function renderKpis(){
   $('#kpis').innerHTML = `
   <div class="card kpi"><div class="lb">${ic('#eef4ff','#2563eb','<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>')}전체 검증 사업 수</div>
     <div class="v">${fmt(n)}<small>건</small></div>
-    <div class="s">명세서 ${S.meta.specCount}건 · 설명서 ${S.meta.descCount}건 자동 매칭${skip?` · 비교 제외 ${skip}건`:''}</div></div>
+    <div class="s">${h&&h.skip==null?'저장된 이력 (비교 제외 포함 사업 수)':`명세서 ${S.meta.specCount??'-'}건 · 설명서 ${S.meta.descCount??'-'}건 자동 매칭${skip?` · 비교 제외 ${skip}건`:''}`}</div></div>
   <div class="card kpi"><div class="lb">${ic('#e7f8f1','#059669','<path d="M20 6L9 17l-5-5"/>')}검증 일치율</div>
-    <div class="v">${rate.toFixed(1)}<small>%</small></div>
+    <div class="v">${ok==null?'—':rate.toFixed(1)+'<small>%</small>'}</div>
     <div class="bar"><span style="width:${rate}%"></span></div>
-    <div class="s">정상 통과 <b style="color:var(--ok-ink)">${ok}건</b> · 오류 사업 ${n-ok}건</div></div>
+    <div class="s">${ok==null?`오류 사업 ${S.items.length}건 · 정상 건수는 저장되지 않은 이력`:`정상 통과 <b style="color:var(--ok-ink)">${ok}건</b> · 오류 사업 ${n-ok}건`}</div></div>
   <div class="card kpi"><div class="lb">${ic('#fdecea','#dc3b30','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>')}발견된 오류·불일치</div>
     <div class="v">${fmt(S.issues.length)}<small>건</small></div>
     <div class="s"><span class="pill p-bad">심각 ${sev}</span><span class="pill p-warn">주의 ${warn}</span></div></div>
@@ -1310,6 +1350,7 @@ function openModal(i, issueId){
 function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTable(); }
 function renderLines(rec, marks){
   if(!rec) return '<div class="missing">이 문서에서 해당 세부사업을 찾지 못했습니다.</div>';
+  if(!rec.lines) return '<div class="missing">검증 이력에는 원문 텍스트를 저장하지 않습니다. 같은 PDF를 다시 올려 검증하면 원문 대조를 볼 수 있습니다.</div>';
   return rec.lines.map((ln,li)=>{
     const ms=marks.filter(m=>m.line===li);
     let html=esc(ln), cls='';
@@ -1530,7 +1571,7 @@ function pgLinks(kind, rec, marks){
   const hot=new Set((marks||[]).map(m=>rec.linePages[m.line]).filter(Boolean));
   return pages.map(p=>pgAnchor(kind, rec, p, hot.has(p)?'cur':'')).join('');
 }
-function pgLabel(rec){ if(!rec) return ''; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
+function pgLabel(rec){ if(!rec) return ''; if('pageText' in rec) return rec.pageText; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
 $('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산안 사업명세서와 주요사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
 /* 샘플 원문 PDF 4개로 바로 검증 */
 const SAMPLE_PDFS={spec:['2027_사업명세서_2-1.pdf','2027_사업명세서_2-2.pdf'], desc:['2027_주요사업설명서_2-1.pdf','2027_주요사업설명서_2-2.pdf']};

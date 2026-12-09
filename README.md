@@ -14,12 +14,13 @@
 | `supabase/schema.sql` | 표·접근 권한(RLS)·실시간 설정 |
 | `supabase/admin.sql` | 관리자 모드용 함수 (담당자 등록·역할 변경·해제) |
 | `supabase/samples.sql` | 샘플 원문 비공개 저장소 (담당자만 읽기, 관리자만 올리기) |
+| `supabase/history.sql` | 검증 이력을 대시보드에서 다시 열기 위한 요약 항목(정상·제외 건수, 정책사업, 쪽 표시) |
 
 ## Supabase 연결
 
 1. Supabase에서 새 프로젝트 생성 (지역: Seoul)
 2. SQL Editor에서 `supabase/schema.sql` 실행
-3. 이어서 `supabase/admin.sql`, `supabase/samples.sql` 실행 (관리자 모드·샘플 비공개 저장소)
+3. 이어서 `supabase/admin.sql`, `supabase/samples.sql`, `supabase/history.sql` 실행 (관리자 모드·샘플 비공개 저장소)
 4. Authentication → Users → Add user 로 계정 생성 후, 첫 관리자 1명만 `schema.sql` 맨 아래 예시대로 `members`에 `role = 'admin'`으로 등록
 5. 그다음부터는 관리자로 로그인 → 상단 **관리자 모드**에서 담당자를 등록·변경·해제
 6. Project Settings → API의 Project URL과 `anon` 공개 키를 `config.js`에 입력 (`service_role` 키는 넣지 않음)
