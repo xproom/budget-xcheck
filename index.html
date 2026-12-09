@@ -125,6 +125,9 @@ main{padding:22px 0 60px}
 .tab:hover{background:#f4f6fa}
 .tab.on{background:var(--navy-900);color:#fff}
 .tab .n{font-size:11px;padding:0 6px;border-radius:99px;background:rgba(127,140,170,.16);line-height:17px}
+.tgrp{display:inline-flex;align-items:center;gap:2px;margin:0 6px 0 0}
+.tpar{font-size:22px;font-weight:300;color:#9aa6bd;line-height:1;margin:0 2px}
+.tsep{color:#c5cede;margin:0 2px}
 .tab.on .n{background:rgba(255,255,255,.18)}
 .search{margin-left:auto;position:relative}
 .search input{border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 34px;width:260px;background:#fafbfd;outline:none}
@@ -1388,9 +1391,14 @@ function renderGroups(){
 }
 function renderTabs(){
   renderGroups();
-  const all=rows().filter(r=>S.grp==='all'||grpOf(r.it)===S.grp);
+  const all=rows().filter(r=>S.grp==='all'||grpOf(r.it)===S.grp).filter(qMatch);
   // 단위 오류·비교 제외 탭은 표시하지 않음 (도넛에서 '단위 표기 오류'를 누른 경우에만 잠시 보임)
-  $('#tabs').innerHTML = FILTERS.filter(f=>!HIDDEN_TABS.includes(f.k) || S.filter===f.k).map(f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`).join('');
+  // 표시: 오류 전체 ( 금액 불일치 | 산출기초 오류 | 사업명·목 불일치 )  정상  미조치
+  const tab=f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`;
+  const vis=FILTERS.filter(f=>!HIDDEN_TABS.includes(f.k) || S.filter===f.k), isT=f=>!!TYPES[f.k];
+  const types=vis.filter(isT).map(tab).join('<span class="tsep">|</span>');
+  $('#tabs').innerHTML = vis.filter(f=>f.k==='err').map(tab).join('') + `<span class="tgrp"><span class="tpar">(</span>${types}<span class="tpar">)</span></span>`
+    + vis.filter(f=>f.k!=='err' && !isT(f)).map(tab).join('');
   document.querySelectorAll('#tabs .tab').forEach(b=>b.onclick=()=>setFilter(b.dataset.k));
 }
 function visibleRows(){
