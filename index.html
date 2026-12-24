@@ -1240,13 +1240,16 @@ function runPipeline(specPages, descPages, meta){
   const items = matchRecords(specs, descs).map(validateItem);
   return applyResult(items, {...meta, specCount:specs.length, descCount:descs.length});
 }
-/* 담당자가 확인해 정상으로 인정한 불일치 (오류 번호 → 사유). 새 검증·저장된 이력 모두에서 오류로 세지 않고 메모로 남김 */
+/* 담당자가 확인해 정상으로 인정한 불일치 (오류 번호 → 메모, when: 사유에 이 금액이 있을 때만). 새 검증·저장된 이력 모두에서 오류로 세지 않고 메모로 남김 */
 const ACCEPTED={
-  '부산환경체험교육관설립|1561|투자|TEXT|명세서 쪽 번호 불일치':'명세서 쪽 번호 차이(1561쪽 ↔ 251쪽)는 담당자 확인으로 정상 인정'};
+  '부산환경체험교육관설립|1561|투자|TEXT|명세서 쪽 번호 불일치':{note:'명세서 쪽 번호 차이(1561쪽 ↔ 251쪽)는 담당자 확인으로 정상 인정'},
+  // 발췌본에는 1561쪽 '계속비사업 조서'가 없어 251쪽 사업과 잘못 비교됨. 본예산 전체 명세서의 조서 금액과는 일치
+  '부산환경체험교육관설립|1561|투자|AMOUNT|예산액 불일치':{when:'9,648,889천원', note:'예산안 12,173,986천원은 본예산 명세서 1561쪽 계속비사업 조서와 일치 — 담당자 확인으로 정상 인정'}};
+const isAccepted=is=>{ const a=ACCEPTED[is.id]; return !!a && (!a.when || String(is.reason).includes(a.when)); };
 function dropAccepted(items){
-  items.forEach(it=>{ const ok=it.issues.filter(is=>ACCEPTED[is.id]); if(!ok.length) return;
-    it.issues=it.issues.filter(is=>!ACCEPTED[is.id]);
-    it.note=[it.note, ...ok.map(is=>ACCEPTED[is.id])].filter(Boolean).join(' · ');
+  items.forEach(it=>{ const ok=it.issues.filter(isAccepted); if(!ok.length) return;
+    it.issues=it.issues.filter(is=>!isAccepted(is));
+    it.note=[it.note, ...ok.map(is=>ACCEPTED[is.id].note)].filter(Boolean).join(' · ');
     if(it.status!=='skip') it.status=it.issues.some(i=>i.sev==='severe')?'severe':it.issues.length?'warn':'ok'; });
 }
 /* 검증 결과(사업 목록)를 화면·저장소에 반영 — 일반 양식·부산 양식 공통 */
