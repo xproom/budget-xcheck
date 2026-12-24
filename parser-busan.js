@@ -58,7 +58,14 @@
   function entryName(t){
     let s = t.replace(/^(\(\d+\)|\d+\)|[가-힣]\)|\d+\.|[가-힣][.\s])\s*/,'');
     s = s.split(/\s{2,}|(?:^|\s)[1-9]\d{2}[가-힣]{2,}|△?[\d,]+원|\s△?[\d,]+\s*$/)[0] || '';
-    return s.replace(/\s*특교\s*\.?\s*\[?[^\]]*\]?\s*$/,'').replace(/\[[^\]]*\]?/g,'').replace(/[.\s]+$/,'').trim();
+    return s.replace(/\s*\[?\s*(?:특교|비법정)\s*\]?\s*\.?\s*(?:\[\s*\]?)?\s*$/,'').replace(/\[[^\]]*\]?/g,'').replace(/[.\s]+$/,'').trim();
+  }
+  /* 재원 표시: 명세서 줄의 [특교]·[비법정], 설명서 금액 뒤의 (특교 20,000, 자체 26,400) */
+  const tagOf = t => (t.match(/\[\s*(특교|비법정)\s*\]/)||t.match(/(특교|비법정)\s*\.?\s*\[\s*\]/)||[])[1]||'';
+  function parseFund(txt, total){
+    const f={}; for(const m of txt.matchAll(/(?<![가-힣])(특교|비법정|자체)\s*[:：]?\s*(△?\d[\d,]*)/g)) f[m[1]]=toNum(m[2]);
+    if(!Object.keys(f).length){ const m=txt.match(/^\s*(특교|비법정|자체)\s*(?:,|$)/); if(m) f[m[1]]=total; }
+    return Object.keys(f).length ? f : null;
   }
   const normI = s => normB(String(s||'').replace(/특교|성립전|\[|\]/g,''));
   /* vals 중 일부의 합이 target(±1)이 되는지 */
@@ -128,10 +135,10 @@
           }
           if(endNum!=null && /\d/.test(endNum)){
             const nm = name && !/^[\d,△]+원?/.test(name) ? name : (pending ? pending.name : '');
-            if(nm){ cur.entries.push({name:nm, amount:toNum(endNum), raw:endNum, line:idx, seg}); }
+            if(nm){ cur.entries.push({name:nm, amount:toNum(endNum), raw:endNum, line:idx, seg, tag:tagOf(t)||(nm!==name&&pending&&pending.tag)||''}); }
             if(isLv2 || (lv2 && pending && pending===lv2.__p)) { if(lv2 && lv2.amount==null) lv2.amount=toNum(endNum); }
             pending=null;
-          } else if(name){ pending={name}; if(isLv2) lv2.__p=pending; }
+          } else if(name){ pending={name, tag:tagOf(t)}; if(isLv2) lv2.__p=pending; }
         });
       });
     });
@@ -142,7 +149,7 @@
   function parseDesc(files){
     const recs=[];
     files.forEach((f,fi)=>{
-      let cur=null, inCalc=false, lastLvl=1;
+      let cur=null, inCalc=false, lastLvl=1, open=null; // open: 재원 괄호가 다음 줄로 이어지는 항목
       f.pages.forEach((lines,pi)=>{
         let pp=null; lines.forEach(l=>{ const m=l.trim().match(/^-\s*(\d{1,4})\s*-$/); if(m) pp=+m[1]; });
         lines.forEach(raw=>{
@@ -162,7 +169,11 @@
             cur.amount={won:toNum(m[1])*UF[m[2]], k:toNum(m[1])*UF[m[2]]/1000, rawNum:m[1], unit:m[2], line:li}; return; }
           if(/^[○-]\s*산출\s*(기초|근거)/.test(t)){ inCalc=true; return; }
           if(inCalc && (/^[○□【]/.test(t))){ inCalc=false; }
-          if(!inCalc) return;
+          if(!inCalc){ open=null; return; }
+          if(open){ const o=open; open=null;
+            const rest = o.txt==null ? (t.match(/^\(([^()]*)\)/)||[])[1] : (t.match(/^([^()]*)\)/)||[])[1];
+            if(rest!=null) o.it.fund=parseFund((o.txt==null?'':o.txt+' ')+rest, o.it.amount); }
+          const nItems=cur.items.length;
           let lvl = /^-/.test(t)?1 : /^[·•]/.test(t)?2 : /^[▹▸►>]/.test(t)?3 : 0;
           if(lvl===0) lvl=lastLvl; else lastLvl=lvl;
           const clean = t.replace(/^[-·•▹▸►>\s]+/,'').replace(/\([^)]*\)/g,'');
@@ -171,6 +182,8 @@
             if(!name || /^(특교|자체|비법정|국고)/.test(name)) continue;
             cur.items.push({lvl, name, amount:toNum(mm[2]), raw:mm[2], line:li});
           }
+          if(cur.items.length>nItems){ const e=cur.items[cur.items.length-1], at=t.lastIndexOf(e.raw), tail=t.slice(at+e.raw.length).replace(/^\s*천원\s*/,''), p=tail.match(/^\(([^()]*)(\)?)/);
+            if(p && p[2]) e.fund=parseFund(p[1], e.amount); else if(p) open={it:e, txt:p[1]}; else if(!tail) open={it:e, txt:null}; }
         });
       });
     });
@@ -329,7 +342,7 @@
     const minL=d.items.length?Math.min(...d.items.map(x=>x.lvl)):0, dTop=d.items.filter(x=>x.lvl===minL).reduce((a,x)=>a+x.amount,0);
     const segAmt = segIdx>=0 ? s.segs[segIdx].amount : s.a[0];
     const totalOk = d.items.length>0 && Math.abs(dTop-segAmt)<=1;   // 설명서 산출기초 합계 = 명세서 사업(부서 몫) 예산
-    const regroup=[];
+    const regroup=[], fundOk=[];
     d.items.forEach(e=>{
       const k=normI(e.name);
       if(GENERIC.test(k) || k.length<=3 || dCount[k]>1) return;
@@ -338,17 +351,32 @@
       // 재원별(특교·자체)로 나뉜 줄, 공립·사립 등 하위 줄의 합으로도 맞으면 일치로 본다
       const pool=SE.filter(x=>simI(x.name,e.name)>=0.75).map(x=>x.amount);
       if(!c.some(x=>Math.abs(x.amount-e.amount)<=1) && !subsetHit(pool, e.amount)){
+        // 명세서 줄이 [특교]·[비법정]이면 설명서의 전체 금액이 아니라 같은 재원의 금액과 비교
+        let fundBad=null;
+        const tg=c.filter(x=>x.tag && e.fund && e.fund[x.tag]!=null);
+        if(tg.length){
+          const tags=[...new Set(tg.map(x=>x.tag))], of=k=>tg.filter(x=>x.tag===k), rest=c.filter(x=>!x.tag), restAmt=e.amount-tags.reduce((a,k)=>a+e.fund[k],0);
+          const hit=(xs,v)=>xs.some(x=>Math.abs(x.amount-v)<=1)||subsetHit(xs.map(x=>x.amount),v);
+          const bad=tags.filter(k=>!hit(of(k), e.fund[k]));
+          if(!bad.length && (!rest.length || hit(rest, restAmt))){
+            fundOk.push(`‘${e.name}’ ${tags.map(k=>k+' '+fk(e.fund[k])).join('·')}${!rest.length&&restAmt>1?` (그 밖의 재원 ${fk(restAmt)}은 명세서에서 같은 이름의 줄을 찾지 못함)`:''}`); return; }
+          fundBad = !bad.length ? null : ()=>{
+            xp.push(bad.map(k=>`‘${e.name}’ ${k} 금액 설명서 ${fk(e.fund[k])} ↔ 명세서 [${k}] ${of(k).map(x=>fk(x.amount)).join('·')}`).join(' / '));
+            xm.desc.push({line:e.line, term:e.raw}); bad.forEach(k=>of(k).forEach(x=>xm.spec.push({line:x.line, term:x.raw}))); };
+        }
         // 묶음만 다른 경우: 설명서 산출기초 합계가 사업 예산과 같고, 차액이 명세서의 다른 줄(들) 금액으로 설명되면 정상
         //   예) 명세서 ‘활성화’ 575,500 = 설명서 ‘활성화’ 165,300 + 명세서 하위 ‘시도분담금’ 410,200 (설명서는 시도분담금을 따로 묶음)
         const rg = totalOk && c.map(x=>{ const gap=Math.abs(x.amount-e.amount);
             const cand=SE.filter(y=>y!==x && y.amount>0 && y.amount<=gap+1).map(y=>y.amount).sort((p,q)=>q-p).slice(0,18);
             const one=SE.find(y=>y!==x && Math.abs(y.amount-gap)<=1); return one ? {x,gap,part:one.name} : subsetHit(cand,gap) ? {x,gap} : null; }).find(Boolean);
         if(rg){ regroup.push(`‘${e.name}’ 설명서 ${fk(e.amount)} ↔ 명세서 ${fk(rg.x.amount)} — 차이 ${fk(rg.gap)}은 명세서의 ${rg.part?`‘${rg.part}’ 줄`:'다른 줄들'} 금액`); return; }
+        if(fundBad){ fundBad(); return; }
         xp.push(`‘${e.name}’ 설명서 ${fk(e.amount)} ↔ 명세서 ${c.map(x=>fk(x.amount)).join('·')}`);
         xm.desc.push({line:e.line, term:e.raw}); c.forEach(x=>xm.spec.push({line:x.line, term:x.raw}));
       }
     });
     if(regroup.length) it.note=[it.note, `산출기초 항목 묶음이 명세서와 다르지만 합계(${fk(segAmt)})는 일치 — ${regroup.join(' / ')}`].filter(Boolean).join(' · ');
+    if(fundOk.length) it.note=[it.note, `재원별 금액 일치 — ${fundOk.join(' / ')}`].filter(Boolean).join(' · ');
     if(xp.length) add('AMOUNT','warn',{title:'산출기초 항목 금액 확인 필요', specText:`${xp.length}개 항목`, descText:`${xp.length}개 항목`, reason:xp.join(' / '), marks:xm});
     return fin(it);
   }
