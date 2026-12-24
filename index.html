@@ -939,7 +939,7 @@ const Store = {
         type:i.type, sev:i.sev, title:i.title, spec_text:i.specText, desc_text:i.descText, reason:i.reason, diff_won:i.diffWon});
       let {error:e2}=await this.sb.from('issues').insert(issues.map(i=>({...base(i), policy:i.item.policy||'', spec_page:pgLabel(i.item.spec), desc_page:pgLabel(i.item.desc)})));
       if(e2 && /column/i.test(e2.message||'')) ({error:e2}=await this.sb.from('issues').insert(issues.map(base)));
-      if(e2) console.error(e2);
+      if(e2){ console.error(e2); toast('검증 이력에 오류 목록을 저장하지 못했습니다: '+e2.message,8000); }
     }
     await this.saveTexts(key, items);
   },
@@ -1043,6 +1043,7 @@ function admRender(){
     const miss=want.filter(n=>!have[n]).length;
     box.innerHTML=`<div class="adm-note">샘플 원문은 공개 사이트가 아니라 <b>Supabase 비공개 저장소</b>에 두고, 등록 담당자에게만 6시간짜리 임시 주소로 내려줍니다.
       파일을 한꺼번에 골라 <b>올리기</b>를 누르면 이름(명세서/설명서, 2-1/2-2)을 보고 알맞은 자리에 덮어쓰고, <b>바로 4개 PDF로 다시 검증해 첫 화면 결과까지 새로 만듭니다</b>(1~2분).
+      첫 화면의 샘플 데이터는 <b>권한별로 지정한 검증 이력</b>(관리자: 2027년도 본예산 전체, 그 밖의 담당자: 디지털미래교육과)이고, 여기 있는 결과는 그 이력을 열 수 없을 때 대신 표시합니다.
       결과만 다시 만들려면 <b>결과 다시 만들기</b>를 누르세요. 파일 하나만 바꾸려면 그 줄의 <b>바꾸기</b>(파일 이름과 상관없이 그 자리에 저장), 지우려면 <b>삭제</b>를 두 번 누르세요.${miss?` &nbsp;<span class="badge b-warn">빠진 파일 ${miss}개</span>`:' &nbsp;<span class="badge b-ok">5개 모두 있음</span>'}</div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><input type="file" id="admSmpFiles" multiple accept=".pdf,.json" style="width:auto;flex:1;min-width:240px"><button class="btn btn-primary btn-sm" id="admSmpUp">올리기</button><button class="btn btn-line btn-sm" id="admSmpRe" ${want.slice(1).some(n=>!have[n])?'disabled title="원문 PDF 4개가 모두 있어야 합니다"':''}>결과 다시 만들기</button><span class="sub" id="admSmpMsg" style="margin:0"></span></div>
     <table class="grid"><thead><tr><th>저장소 파일</th><th>내용</th><th style="text-align:right">크기</th><th>올린 때</th><th></th></tr></thead><tbody>${
@@ -1241,12 +1242,17 @@ function runPipeline(specPages, descPages, meta){
 }
 /* 검증 결과(사업 목록)를 화면·저장소에 반영 — 일반 양식·부산 양식 공통 */
 function applyResult(items, meta){
+  // 같은 이름·쪽의 사업이 여러 교육지원청에 있으면 오류 번호가 겹쳐 이력 저장이 통째로 거부됨 → 두 번째부터 부서명을 붙여 구분
+  const seen=new Set();
+  [...items].sort((a,b)=>a.idx-b.idx).forEach(it=>it.issues.forEach(is=>{ let id=is.id;
+    if(seen.has(id)) id+='|'+it.dept; for(let n=2,b=id; seen.has(id); n++) id=b+'#'+n; is.id=id; seen.add(id); }));
   const ord={severe:0,warn:1,ok:2,skip:3};
   items.sort((a,b)=> ord[a.status]-ord[b.status] || a.dept.localeCompare(b.dept,'ko') || a.idx-b.idx);
   S.items=items; S.issues=items.flatMap(i=>i.issues); S.meta=meta;
   S.filter='err'; S.q=''; S.grp='all'; $('#q').value='';
   $('#datasetLabel').textContent = meta.label;
   const w=$('#docWarn'); w.hidden=!meta.warn; w.title=meta.warn||''; w.querySelector('span:last-child').textContent=meta.warn||'';
+  $('#sampleLinks').hidden = !!meta.fromRun; // 이력으로 만든 샘플은 저장소의 원문 PDF 4개와 다른 자료라 링크를 감춤
   renderAll();
   Store.open(meta.key).then(()=>Store.saveRun());
   return {specs:meta.specCount, descs:meta.descCount, items:items.length, issues:S.issues.length};
@@ -1270,8 +1276,20 @@ async function sampleUrls(){
   document.querySelectorAll('#sampleLinks a[data-k]').forEach(a=>a.href=sampleSigned[a.dataset.k][+a.dataset.i]);
   return sampleSigned;
 }
-let sampleBuilding=null;
+/* 권한별 샘플: 검증 이력(runs)의 한 건을 '샘플 데이터'로 띄움. 같은 PDF로 다시 검증하면 샘플도 새 결과로 바뀜 */
+const SAMPLE_RUN={
+  user :'9ee74b6ad36539055bb6a99b21f6cb77-c0246381879c2f1d61482f704fb8624f',  // 디지털미래교육과 (2026-12-09 09:15)
+  admin:'a5384df00ddea6e83f21ac5dc1569914-f87fac5210e8039a3c77e7b9b231790d'}; // 2027년도 본예산 전체 (2026-12-10 10:17)
 async function loadSample(){
+  if(Store.sb && Store.member){
+    try{ return await openRun(SAMPLE_RUN[isAdmin()?'admin':'user'], true); }
+    catch(e){ console.warn('이력 샘플을 불러오지 못해 저장소의 샘플 결과로 표시합니다', e);
+      if(isAdmin()) toast('지정한 샘플 이력을 열지 못해 기존 샘플을 표시합니다 — '+(e.message||e), 10000); }
+  }
+  return loadSampleFile();
+}
+let sampleBuilding=null;
+async function loadSampleFile(){
   try{
     let su=await sampleUrls();
     if(!su.result){
@@ -1293,14 +1311,15 @@ async function loadSample(){
 }
 /* 검증 이력(runs·issues 표)을 대시보드로 다시 띄움. 오류가 난 사업은 저장해 둔 원문 텍스트(run_texts 표)로 비교문까지 보이고,
    조치 상태·메모는 같은 데이터(dataset_hash)로 이어서 공유됨 */
-async function openRun(hash){
+async function openRun(hash, asSample){
   if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
-  loading(true,'검증 이력 불러오는 중…');
+  loading(true,asSample?'샘플 데이터 불러오는 중…':'검증 이력 불러오는 중…');
   try{
     const {data:run,error:e1}=await Store.sb.from('runs').select('*').eq('dataset_hash',hash).maybeSingle();
     if(e1) throw e1; if(!run) throw new Error('이력을 찾지 못했습니다');
     const {data:iss,error:e2}=await Store.sb.from('issues').select('*').eq('dataset_hash',hash).limit(5000);
     if(e2) throw e2;
+    if(run.issue_count && !(iss||[]).length) throw new Error(`${fmtDT(run.updated_at)} 이력은 오류 ${run.issue_count}건의 상세가 저장되어 있지 않습니다. 같은 PDF로 다시 검증하면 채워집니다`);
     const texts=await Store.loadTexts(hash), byIssue=new Map();
     texts.forEach(t=>Object.keys(t.marks||{}).forEach(id=>byIssue.set(id,t)));
     const groups=new Map();
@@ -1318,10 +1337,10 @@ async function openRun(hash){
     items.forEach(it=>it.issues.forEach(i=>i.item=it));
     S.pdf={spec:[],desc:[]}; S.pageMap=null; S.pdfSrc=null; setFiles(null);
     const skip=run.skip_count, ok=run.ok_count;
-    const r=applyResult(items, {key:hash, source:'history', busan:!!run.busan, specName:run.spec_name, descName:run.desc_name,
-      label:`검증 이력 · ${fmtDT(run.updated_at)} · ${run.label||''}`, specCount:run.spec_count, descCount:run.desc_count,
+    const r=applyResult(items, {key:hash, source:'history', fromRun:true, busan:!!run.busan, specName:run.spec_name, descName:run.desc_name,
+      label:`${asSample?'샘플 데이터':'검증 이력'} · ${fmtDT(run.updated_at)} · ${run.label||''}`, specCount:run.spec_count, descCount:run.desc_count,
       hist:{at:run.updated_at, total:run.item_count, ok:ok??null, skip:skip??null}});
-    toast(`검증 이력을 불러왔습니다 — 오류 ${r.issues}건${ok==null?' · 이 이력은 정상 건수가 저장되기 전 것이라 일치율은 표시하지 않습니다':''}${r.issues&&!texts.length?'. 비교문 저장 전 이력입니다. 같은 PDF로 다시 검증하면 비교문이 채워집니다':''}.`, 8000);
+    if(!asSample) toast(`검증 이력을 불러왔습니다 — 오류 ${r.issues}건${ok==null?' · 이 이력은 정상 건수가 저장되기 전 것이라 일치율은 표시하지 않습니다':''}${r.issues&&!texts.length?'. 비교문 저장 전 이력입니다. 같은 PDF로 다시 검증하면 비교문이 채워집니다':''}.`, 8000);
     return r;
   }finally{ loading(false); }
 }
@@ -1752,7 +1771,7 @@ async function runSamplePdfs(){
   }catch(e){ loading(false); toast(e.message||String(e),6000); throw e; }
 }
 $('#runSamplePdf').onclick=e=>{ e.preventDefault(); runSamplePdfs().catch(()=>{}); };
-$('#btnSample').onclick=async()=>{ await loadSample(); toast(S.meta.key==='sample'?'가상 샘플 데이터(20개 세부사업)로 표시했습니다.':'샘플 원문(2027년도 본예산안 PDF 4개)의 검증 결과를 표시했습니다.'); };
+$('#btnSample').onclick=async()=>{ await loadSample(); toast(S.meta.key==='sample'?'가상 샘플 데이터(20개 세부사업)로 표시했습니다.':S.meta.fromRun?`${S.meta.label} — 샘플 데이터로 표시했습니다.`:'샘플 원문(2027년도 본예산안 PDF 4개)의 검증 결과를 표시했습니다.'); };
 /* 검색: 한글 조합 중(ㄷ→디→딪…)에는 다시 그리지 않고, 입력이 멈춘 뒤 한 번만 그림. 표 높이를 잠시 유지해 화면이 튀지 않게 함 */
 let qTimer=null;
 function applySearch(){ const box=document.querySelector('.tscroll'); box.style.minHeight=box.offsetHeight+'px';
