@@ -1240,8 +1240,18 @@ function runPipeline(specPages, descPages, meta){
   const items = matchRecords(specs, descs).map(validateItem);
   return applyResult(items, {...meta, specCount:specs.length, descCount:descs.length});
 }
+/* 담당자가 확인해 정상으로 인정한 불일치 (오류 번호 → 사유). 새 검증·저장된 이력 모두에서 오류로 세지 않고 메모로 남김 */
+const ACCEPTED={
+  '부산환경체험교육관설립|1561|투자|TEXT|명세서 쪽 번호 불일치':'명세서 쪽 번호 차이(1561쪽 ↔ 251쪽)는 담당자 확인으로 정상 인정'};
+function dropAccepted(items){
+  items.forEach(it=>{ const ok=it.issues.filter(is=>ACCEPTED[is.id]); if(!ok.length) return;
+    it.issues=it.issues.filter(is=>!ACCEPTED[is.id]);
+    it.note=[it.note, ...ok.map(is=>ACCEPTED[is.id])].filter(Boolean).join(' · ');
+    if(it.status!=='skip') it.status=it.issues.some(i=>i.sev==='severe')?'severe':it.issues.length?'warn':'ok'; });
+}
 /* 검증 결과(사업 목록)를 화면·저장소에 반영 — 일반 양식·부산 양식 공통 */
 function applyResult(items, meta){
+  dropAccepted(items);
   // 같은 이름·쪽의 사업이 여러 교육지원청에 있으면 오류 번호가 겹쳐 이력 저장이 통째로 거부됨 → 두 번째부터 부서명을 붙여 구분
   const seen=new Set();
   [...items].sort((a,b)=>a.idx-b.idx).forEach(it=>it.issues.forEach(is=>{ let id=is.id;
