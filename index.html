@@ -1504,7 +1504,7 @@ function openModal(i, issueId){
 function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTable(); }
 function renderLines(rec, marks){
   if(!rec) return '<div class="missing">이 문서에서 해당 세부사업을 찾지 못했습니다.</div>';
-  if(!rec.lines) return '<div class="missing">이 이력은 비교문을 저장하기 전에 만들어졌습니다. 같은 PDF로 다시 검증하면 이 이력에 비교문이 채워집니다.</div>';
+  if(!rec.lines) return `<div class="missing">이 이력은 비교문을 저장하기 전에 만들어졌습니다.<br>아래 PDF를 첫 화면에 올려 다시 검증하면 비교문이 채워집니다.<br><br><b>명세서</b> ${esc(S.meta.specName||'-')}<br><b>설명서</b> ${esc(S.meta.descName||'-')}</div>`;
   return rec.lines.map((ln,li)=>{
     const ms=marks.filter(m=>m.line===li);
     let html=esc(ln), cls='';
