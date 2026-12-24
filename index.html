@@ -1279,7 +1279,7 @@ async function sampleUrls(){
 /* 권한별 샘플: 검증 이력(runs)의 한 건을 '샘플 데이터'로 띄움. 같은 PDF로 다시 검증하면 샘플도 새 결과로 바뀜 */
 const SAMPLE_RUN={
   user :'9ee74b6ad36539055bb6a99b21f6cb77-c0246381879c2f1d61482f704fb8624f',  // 디지털미래교육과 (2026-12-09 09:15)
-  admin:'a5384df00ddea6e83f21ac5dc1569914-f87fac5210e8039a3c77e7b9b231790d'}; // 2027년도 본예산 전체 (2026-12-10 10:17)
+  admin:'7fd28bfb163a85e28863289c83944d9e-460cb243db85d68724ead8e3b5bf862e'}; // 2027년도 본예산 전체 (2026-12-24)
 async function loadSample(){
   if(Store.sb && Store.member){
     try{ return await openRun(SAMPLE_RUN[isAdmin()?'admin':'user'], true); }
