@@ -455,7 +455,7 @@ body.docmode{background:#d9dee7}
     <div class="card rule"><b><i style="background:var(--t-text)"></i>사업내용·목 불일치</b>사업명 오탈자, 세부사업 코드, 편성목(운영비·시설비 등)이 두 문서 간 다른지 확인합니다.</div>
   </div>
 </main>
-<footer>업로드한 PDF 파일은 외부로 전송되지 않고 브라우저 안에서만 처리됩니다 · 검증 결과 요약(오류 항목·해당 문구)과 조치 메모는 등록 담당자끼리 공유되도록 저장됩니다</footer>
+<footer>업로드한 PDF 파일 자체는 저장하지 않고 브라우저 안에서 처리합니다 · 검증 결과 요약, 오류가 난 사업의 원문 텍스트, 조치 메모는 등록 담당자끼리 공유되도록 저장됩니다</footer>
 
 <!-- Drill-down modal -->
 <div class="modal" id="modal">
@@ -922,26 +922,56 @@ const Store = {
         updated_by:this.user.id, updated_by_name:this.member.name, updated_at:v.at})
       .then(({error})=>{ if(error){ toast('저장하지 못했습니다: '+error.message,6000); return false; } return true; });
   },
-  /* 업로드 PDF 검증 결과를 이력으로 남김 (PDF 원본은 저장하지 않음) */
-  async saveRun(){
+  /* 업로드 PDF 검증 결과를 이력으로 남김 (PDF 원본은 저장하지 않음). 겹쳐 불리면 차례로 저장 */
+  saveRun(){ return this.saving=(this.saving||Promise.resolve()).then(()=>this.saveRunNow()).catch(e=>console.error(e)); },
+  async saveRunNow(){
     if(!this.shared || !S.items.length || S.meta.key!==this.key || S.meta.source==='history') return;
-    const m=S.meta, key=this.key, cnt=s=>S.items.filter(i=>i.status===s).length;
+    const m=S.meta, key=this.key, items=S.items, issues=S.issues, cnt=s=>items.filter(i=>i.status===s).length;
     const run={dataset_hash:key, label:m.label, spec_name:m.specName, desc_name:m.descName,
-      item_count:S.items.length, issue_count:S.issues.length, severe_count:S.issues.filter(i=>i.sev==='severe').length, updated_at:new Date().toISOString()};
+      item_count:items.length, issue_count:issues.length, severe_count:issues.filter(i=>i.sev==='severe').length, updated_at:new Date().toISOString()};
     const ext={ok_count:cnt('ok'), skip_count:cnt('skip'), spec_count:m.specCount??null, desc_count:m.descCount??null, busan:!!m.busan};
     let {error:e1}=await this.sb.from('runs').upsert({...run, ...ext});
     if(e1 && /column/i.test(e1.message||'')) ({error:e1}=await this.sb.from('runs').upsert(run)); // history.sql 적용 전 DB
     if(e1){ console.error(e1); return; }
     await this.sb.from('issues').delete().eq('dataset_hash',key);
-    if(S.issues.length){
+    if(issues.length){
       const base=i=>({dataset_hash:key, issue_key:i.id, dept:i.item.dept, item_name:i.item.name, item_code:i.item.code||'',
         type:i.type, sev:i.sev, title:i.title, spec_text:i.specText, desc_text:i.descText, reason:i.reason, diff_won:i.diffWon});
-      let {error:e2}=await this.sb.from('issues').insert(S.issues.map(i=>({...base(i), policy:i.item.policy||'', spec_page:pgLabel(i.item.spec), desc_page:pgLabel(i.item.desc)})));
-      if(e2 && /column/i.test(e2.message||'')) ({error:e2}=await this.sb.from('issues').insert(S.issues.map(base)));
+      let {error:e2}=await this.sb.from('issues').insert(issues.map(i=>({...base(i), policy:i.item.policy||'', spec_page:pgLabel(i.item.spec), desc_page:pgLabel(i.item.desc)})));
+      if(e2 && /column/i.test(e2.message||'')) ({error:e2}=await this.sb.from('issues').insert(issues.map(base)));
       if(e2) console.error(e2);
+    }
+    await this.saveTexts(key, items);
+  },
+  /* 오류가 난 사업만 명세서·설명서 원문 텍스트를 저장 → 이력에서도 비교문을 볼 수 있음. 이미 같은 내용이 있으면 건너뜀 */
+  async saveTexts(key, items){
+    const rows=items.filter(it=>it.issues.length).map(it=>({dataset_hash:key, item_key:String(it.idx), spec:slimRec(it.spec)||null, descr:slimRec(it.desc)||null,
+      marks:Object.fromEntries(it.issues.map(is=>[is.id, is.marks])), note:it.note||''}));
+    // Postgres는 NUL 문자를 저장하지 못하므로 뺌
+    const body=JSON.stringify(rows).replace(/\\u0000/g,''), sig=(await sha256Hex(new TextEncoder().encode(body))).slice(0,32);
+    const {data:run,error:e0}=await this.sb.from('runs').select('text_sig').eq('dataset_hash',key).maybeSingle();
+    if(e0){ console.warn('원문 텍스트를 저장하지 못했습니다 (supabase/run_texts.sql 적용 필요)', e0); return; }
+    if(run && run.text_sig===sig) return;
+    const fail=e=>{ console.error(e); toast('검증 이력에 비교문을 저장하지 못했습니다: '+e.message,7000); };
+    const mark=v=>this.sb.from('runs').update({text_sig:v}).eq('dataset_hash',key);
+    let {error}=await mark(null); if(error) return fail(error);
+    ({error}=await this.sb.from('run_texts').delete().eq('dataset_hash',key)); if(error) return fail(error);
+    const list=JSON.parse(body);
+    for(let i=0;i<list.length;i+=50){ ({error}=await this.sb.from('run_texts').insert(list.slice(i,i+50))); if(error) return fail(error); }
+    ({error}=await mark(sig)); if(error) fail(error);
+  },
+  async loadTexts(key){
+    const out=[], step=200;
+    for(let i=0;;i+=step){
+      const {data,error}=await this.sb.from('run_texts').select('*').eq('dataset_hash',key).order('item_key').range(i,i+step-1);
+      if(error){ console.warn('저장된 비교문을 불러오지 못했습니다', error); return []; }
+      out.push(...(data||[])); if(!data || data.length<step) return out;
     }
   }
 };
+/* 저장·전송용으로 화면에 필요한 항목만 남김 */
+const slimRec=r=>r&&{kind:r.kind, file:r.file, page:r.page, printed:r.printed, printedEnd:r.printedEnd, name:r.name, dept:r.dept, policy:r.policy, unit:r.unit, mok:r.mok,
+  specPage:r.specPage, joseo:r.joseo||undefined, amount:r.amount, lines:r.lines, linePages:r.linePages};
 const rowToAct = r => ({status:r.status, memo:r.memo||'', at:r.updated_at, by:r.updated_by_name||''});
 const getActs = () => Store.all();
 const getAct = id => Store.get(id);
@@ -1107,10 +1137,8 @@ async function buildSampleResult(){
   loading(true,'교차 검증 중…');
   const res=BP.run(a.map(({name,pages})=>({name,pages})), b.map(({name,pages})=>({name,pages})));
   if(!res.items.length) throw new Error('비교할 사업을 찾지 못했습니다. 같은 회차의 명세서·설명서인지 확인해 주세요.');
-  const slim=r=>r&&{kind:r.kind, file:r.file, page:r.page, printed:r.printed, printedEnd:r.printedEnd, name:r.name, dept:r.dept, policy:r.policy, unit:r.unit, mok:r.mok,
-    specPage:r.specPage, joseo:r.joseo||undefined, amount:r.amount, lines:r.lines, linePages:r.linePages};
   const items=res.items.map(it=>{ const o={idx:it.idx, name:it.name, code:it.code, dept:it.dept, policy:it.policy, status:it.status, note:it.note||'', key:it.key,
-      spec:slim(it.spec), desc:slim(it.desc), issues:it.issues.map(({item,...is})=>is)};
+      spec:slimRec(it.spec), desc:slimRec(it.desc), issues:it.issues.map(({item,...is})=>is)};
     if(it.status==='skip' && o.desc){ o.desc.lines=o.desc.lines.slice(0,8); o.desc.linePages=o.desc.linePages.slice(0,8); }
     return o; });
   const sl=res.sInfo.label, dl=res.dInfo.label;
@@ -1263,7 +1291,7 @@ async function loadSample(){
     if(isAdmin()) toast('첫 화면에 내장 가상 데이터를 띄웠습니다 — '+(e.message||e), 9000);
     return loadMockSample(); }
 }
-/* 검증 이력(runs·issues 표)을 대시보드로 다시 띄움. 원문 텍스트는 저장하지 않으므로 오류 항목과 요약만 보이고,
+/* 검증 이력(runs·issues 표)을 대시보드로 다시 띄움. 오류가 난 사업은 저장해 둔 원문 텍스트(run_texts 표)로 비교문까지 보이고,
    조치 상태·메모는 같은 데이터(dataset_hash)로 이어서 공유됨 */
 async function openRun(hash){
   if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
@@ -1273,13 +1301,17 @@ async function openRun(hash){
     if(e1) throw e1; if(!run) throw new Error('이력을 찾지 못했습니다');
     const {data:iss,error:e2}=await Store.sb.from('issues').select('*').eq('dataset_hash',hash).limit(5000);
     if(e2) throw e2;
+    const texts=await Store.loadTexts(hash), byIssue=new Map();
+    texts.forEach(t=>Object.keys(t.marks||{}).forEach(id=>byIssue.set(id,t)));
     const groups=new Map();
     (iss||[]).forEach(r=>{ if(!TYPES[r.type]) return;
-      const k=[r.dept||'',r.item_name||'',r.item_code||''].join('|');
-      if(!groups.has(k)) groups.set(k,{idx:groups.size, name:r.item_name||'', code:r.item_code||'', dept:r.dept||'', policy:r.policy||'', note:'', key:k, issues:[],
+      const t=byIssue.get(r.issue_key), mk=t&&t.marks[r.issue_key]||{};
+      const k=t ? 'text:'+t.item_key : [r.dept||'',r.item_name||'',r.item_code||''].join('|');
+      if(!groups.has(k)) groups.set(k,t ? {idx:groups.size, name:r.item_name||'', code:r.item_code||'', dept:r.dept||'', policy:r.policy||'', note:t.note||'', key:k, issues:[], spec:t.spec, desc:t.descr}
+        : {idx:groups.size, name:r.item_name||'', code:r.item_code||'', dept:r.dept||'', policy:r.policy||'', note:'', key:k, issues:[],
         spec:{pageText:r.spec_page||'', policy:r.policy||'', unit:''}, desc:{pageText:r.desc_page||'', policy:r.policy||'', unit:''}});
       const it=groups.get(k);
-      it.issues.push({id:r.issue_key, item:it, type:r.type, sev:r.sev==='severe'?'severe':'warn', marks:{spec:[],desc:[]}, title:r.title||'', specText:r.spec_text||'', descText:r.desc_text||'',
+      it.issues.push({id:r.issue_key, item:it, type:r.type, sev:r.sev==='severe'?'severe':'warn', marks:{spec:mk.spec||[],desc:mk.desc||[]}, title:r.title||'', specText:r.spec_text||'', descText:r.desc_text||'',
         reason:r.reason||'', diffWon:r.diff_won!=null?Number(r.diff_won):null});
     });
     const items=[...groups.values()].map(it=>({...it, status:it.issues.some(i=>i.sev==='severe')?'severe':'warn'}));
@@ -1289,7 +1321,7 @@ async function openRun(hash){
     const r=applyResult(items, {key:hash, source:'history', busan:!!run.busan, specName:run.spec_name, descName:run.desc_name,
       label:`검증 이력 · ${fmtDT(run.updated_at)} · ${run.label||''}`, specCount:run.spec_count, descCount:run.desc_count,
       hist:{at:run.updated_at, total:run.item_count, ok:ok??null, skip:skip??null}});
-    toast(`검증 이력을 불러왔습니다 — 오류 ${r.issues}건${ok==null?' · 이 이력은 정상 건수가 저장되기 전 것이라 일치율은 표시하지 않습니다':''}. 원문 대조는 같은 PDF를 다시 올려 검증하면 볼 수 있습니다.`, 8000);
+    toast(`검증 이력을 불러왔습니다 — 오류 ${r.issues}건${ok==null?' · 이 이력은 정상 건수가 저장되기 전 것이라 일치율은 표시하지 않습니다':''}${r.issues&&!texts.length?'. 비교문 저장 전 이력입니다. 같은 PDF로 다시 검증하면 비교문이 채워집니다':''}.`, 8000);
     return r;
   }finally{ loading(false); }
 }
@@ -1472,7 +1504,7 @@ function openModal(i, issueId){
 function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTable(); }
 function renderLines(rec, marks){
   if(!rec) return '<div class="missing">이 문서에서 해당 세부사업을 찾지 못했습니다.</div>';
-  if(!rec.lines) return '<div class="missing">검증 이력에는 원문 텍스트를 저장하지 않습니다. 같은 PDF를 다시 올려 검증하면 원문 대조를 볼 수 있습니다.</div>';
+  if(!rec.lines) return '<div class="missing">이 이력은 비교문을 저장하기 전에 만들어졌습니다. 같은 PDF로 다시 검증하면 이 이력에 비교문이 채워집니다.</div>';
   return rec.lines.map((ln,li)=>{
     const ms=marks.filter(m=>m.line===li);
     let html=esc(ln), cls='';
@@ -1691,7 +1723,7 @@ function pgLinks(kind, rec, marks){
   if(!rec || !rec.linePages || !rec.linePages.length) return esc(pgLabel(rec));
   const pages=[...new Set(rec.linePages)];
   const hot=new Set((marks||[]).map(m=>rec.linePages[m.line]).filter(Boolean));
-  return pages.map(p=>pgAnchor(kind, rec, p, hot.has(p)?'cur':'')).join('');
+  return pages.map(p=>pgAnchor(kind, rec, p, hot.has(p)?'cur':'')).join(pdfUrl(kind, rec, pages[0])?'':' · ');
 }
 function pgLabel(rec){ if(!rec) return ''; if('pageText' in rec) return rec.pageText; return rec.printed!=null ? `${rec.printed}쪽` : `p.${rec.page}`; }
 $('#btnRun').onclick=()=>{ if(!(files.spec.length&&files.desc.length)){ toast('예산안 사업명세서와 주요사업설명서 PDF를 모두 올려 주세요.'); return; } runFromFiles(files.spec, files.desc).catch(()=>{}); };
