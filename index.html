@@ -144,6 +144,9 @@ main{padding:22px 0 60px}
 .errbox .tab.sub.on .n{background:rgba(255,255,255,.22)}
 .errbox .ratio{position:absolute;left:12px;right:12px;bottom:3px;height:3px;border-radius:99px;display:flex;overflow:hidden;background:#f6e3e1}
 .errbox .ratio span{height:100%}
+.tab.nofix{border:1px dashed #c3ccdb;color:#4b5770}
+.tab.nofix.on{border-style:solid;border-color:var(--navy-900);color:#fff}
+.pill[hidden]{display:none}
 .tab.on .n{background:rgba(255,255,255,.18)}
 .search{margin-left:auto;position:relative}
 .search input{border:1px solid var(--line);border-radius:10px;padding:8px 12px 8px 34px;width:260px;background:#fafbfd;outline:none}
@@ -1390,7 +1393,7 @@ function renderKpis(){
     <div class="s">${ok==null?`오류 사업 ${S.items.length}건 · 정상 건수는 저장되지 않은 이력`:`정상 통과 <b style="color:var(--ok-ink)">${ok}건</b> · 오류 사업 ${n-ok}건`}</div></div>
   <div class="card kpi"><div class="lb">${ic('#fdecea','#dc3b30','<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>')}발견된 오류·불일치</div>
     <div class="v">${fmt(S.issues.length)}<small>건</small></div>
-    <div class="s"><span class="pill p-bad">심각 ${sev}</span><span class="pill p-warn">주의 ${warn}</span></div></div>
+    <div class="s"><span class="pill p-bad">심각 ${sev}</span><span class="pill p-warn">주의 ${warn}</span><span class="pill p-gray" id="kNofix" hidden></span></div></div>
   <div class="card kpi"><div class="lb">${ic('#fff5e0','#d97706','<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>')}불일치 예산 총액 규모</div>
     <div class="v" style="font-size:${money>=1e11?24:28}px">${krw(money)}</div>
     <div class="s" title="한 사업에서 여러 차액이 나오면 가장 큰 값만 더합니다">금액불일치 ${amt}건 · 산출오류 ${calc}건 · 사업별 최대 차액 합산</div></div>`;
@@ -1454,10 +1457,13 @@ function rows(){
   S.items.forEach(it=>{ if(it.issues.length) it.issues.forEach(is=>out.push({it,is})); else out.push({it,is:null}); });
   return out;
 }
+// 담당자가 '단순표기오류(수정불요)'로 표시한 오류는 '오류 전체'와 유형별 탭에서 빼고 '수정불요' 탭에서 따로 관리
+const isNofix=is=>!!is && getAct(is.id).status==='nofix';
 const FILTERS = [
-  {k:'err',label:'오류 전체',f:r=>!!r.is},
+  {k:'err',label:'오류 전체',f:r=>!!r.is&&!isNofix(r.is)},
   {k:'all',label:'전체 보기',f:r=>r.it.status!=='skip'},
-  ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k})),
+  ...Object.keys(TYPES).map(k=>({k,label:TYPES[k].tab,f:r=>r.is&&r.is.type===k&&!isNofix(r.is)})),
+  {k:'nofix',label:'수정불요',f:r=>isNofix(r.is)},
   {k:'ok',label:'정상',f:r=>!r.is && r.it.status==='ok'},
   {k:'skip',label:'비교 제외',f:r=>r.it.status==='skip'},
   {k:'open',label:'미조치',f:r=>r.is&&['none','checking'].includes(getAct(r.is.id).status)}
@@ -1468,7 +1474,7 @@ function setFilter(k, scroll){ S.filter=k; renderTabs(); renderTable(); if(scrol
 function qMatch(r){ const q=S.q.trim().toLowerCase(); return !q || [r.it.name,r.it.dept,r.it.policy,r.it.code,r.it.desc&&r.it.desc.name].join(' ').toLowerCase().includes(q); }
 function renderGroups(){
   const base=rows().filter((FILTERS.find(x=>x.k===S.filter)||FILTERS[0]).f).filter(qMatch), cnt={all:base.length}, err={all:0};
-  base.forEach(r=>{ const g=grpOf(r.it); cnt[g]=(cnt[g]||0)+1; if(r.is){ err[g]=(err[g]||0)+1; err.all++; } });
+  base.forEach(r=>{ const g=grpOf(r.it); cnt[g]=(cnt[g]||0)+1; if(r.is&&!isNofix(r.is)){ err[g]=(err[g]||0)+1; err.all++; } });
   $('#grps').innerHTML='<span class="lbl">소관 대분류</span>'+['all',...DEPT_GROUPS].map(g=>`<button class="grp ${S.grp===g?'on':''}" data-g="${g}">${g==='all'?'전체':g}<span class="n">${cnt[g]||0}</span>${err[g]?`<span class="e">오류 ${err[g]}</span>`:''}</button>`).join('');
   document.querySelectorAll('#grps .grp').forEach(b=>b.onclick=()=>setGroup(b.dataset.g));
 }
@@ -1477,7 +1483,7 @@ function renderTabs(){
   const all=rows().filter(r=>S.grp==='all'||grpOf(r.it)===S.grp).filter(qMatch);
   // 단위 오류·비교 제외 탭은 표시하지 않음 (도넛에서 '단위 표기 오류'를 누른 경우에만 잠시 보임)
   // 표시: 오류 전체 ( 금액 불일치 | 산출기초 오류 | 사업명·목 불일치 )  정상  미조치
-  const tab=f=>`<button class="tab ${S.filter===f.k?'on':''}" data-k="${f.k}">${f.label}<span class="n">${all.filter(f.f).length}</span></button>`;
+  const tab=f=>`<button class="tab ${f.k==='nofix'?'nofix ':''}${S.filter===f.k?'on':''}" data-k="${f.k}"${f.k==='nofix'?' title="담당자 조치가 ‘단순표기오류(수정불요)’인 오류 — 오류 전체에서 빼고 따로 관리합니다"':''}>${f.label}<span class="n">${all.filter(f.f).length}</span></button>`;
   const vis=FILTERS.filter(f=>!HIDDEN_TABS.includes(f.k) || S.filter===f.k), isT=f=>!!TYPES[f.k];
   const errF=FILTERS.find(f=>f.k==='err'), nErr=all.filter(errF.f).length, tf=vis.filter(isT);
   const sub=f=>{ const c=TYPES[f.k].color, n=all.filter(f.f).length;
@@ -1499,10 +1505,10 @@ function visibleRows(){
 function renderTable(){
   const vr=visibleRows(); S.visible=vr;
   if(!vr.length){ $('#tbody').innerHTML=`<tr><td colspan="8" class="empty">조건에 맞는 항목이 없습니다.</td></tr>`; }
-  else { const gs={}; vr.forEach(r=>{ const g=grpOf(r.it), x=gs[g]=gs[g]||{n:0,e:0,items:new Set(),depts:new Set()}; x.n++; x.items.add(r.it); x.depts.add(r.it.dept); if(r.is) x.e++; });
+  else { const gs={}; vr.forEach(r=>{ const g=grpOf(r.it), x=gs[g]=gs[g]||{n:0,e:0,nf:0,items:new Set(),depts:new Set()}; x.n++; x.items.add(r.it); x.depts.add(r.it.dept); if(isNofix(r.is)) x.nf++; else if(r.is) x.e++; });
   $('#tbody').innerHTML = vr.map((r,i)=>{
     const {it,is}=r, sev=is?is.sev:(it.status==='skip'?'skip':'ok'), a=is?getAct(is.id):null, g=grpOf(it);
-    const head = (i===0 || grpOf(vr[i-1].it)!==g) ? `<tr class="grp-h"><td colspan="8">${g}${gs[g].depts.size===1?`: ${esc([...gs[g].depts][0])}`:`<small>부서 ${gs[g].depts.size}곳</small>`}<small>사업 ${gs[g].items.size}건 · 오류 ${gs[g].e}건 · ${gs[g].n}행</small></td></tr>` : '';
+    const head = (i===0 || grpOf(vr[i-1].it)!==g) ? `<tr class="grp-h"><td colspan="8">${g}${gs[g].depts.size===1?`: ${esc([...gs[g].depts][0])}`:`<small>부서 ${gs[g].depts.size}곳</small>`}<small>사업 ${gs[g].items.size}건 · ${gs[g].nf?`수정불요 ${gs[g].nf}건`:`오류 ${gs[g].e}건`} · ${gs[g].n}행</small></td></tr>` : '';
     return head+`<tr class="sev-${sev}" data-i="${i}">
       <td><span class="badge ${SEV[sev].cls}">${SEV[sev].label}</span></td>
       <td><span class="gtag">${g}</span><br>${esc(it.dept)}</td>
@@ -1514,13 +1520,16 @@ function renderTable(){
       <td>${is?`<select class="act-sel s-${a.status}" data-id="${esc(is.id)}">${ACTIONS.map(x=>`<option value="${x.v}" ${a.status===x.v?'selected':''}>${x.label}</option>`).join('')}</select>${a.memo?'<span class="memo-dot" title="'+esc(a.memo)+'">✎</span>':''}`:''}</td>
     </tr>`; }).join(''); }
   document.querySelectorAll('#tbody tr[data-i]').forEach(tr=>tr.onclick=e=>{ if(e.target.closest('select')) return; openModal(+tr.dataset.i); });
-  document.querySelectorAll('#tbody .act-sel').forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ setAct(sel.dataset.id,{status:sel.value}); sel.className='act-sel s-'+sel.value; renderFoot(); renderTabs(); }; });
+  document.querySelectorAll('#tbody .act-sel').forEach(sel=>{ sel.onclick=e=>e.stopPropagation(); sel.onchange=()=>{ const was=getAct(sel.dataset.id).status, now=sel.value; setAct(sel.dataset.id,{status:now}); sel.className='act-sel s-'+now; renderTabs();
+    // 수정불요로 바꾸거나 되돌리면 그 행은 다른 탭으로 옮겨짐
+    if((was==='nofix')!==(now==='nofix')){ renderTable(); toast(now==='nofix'?'‘수정불요’ 탭으로 옮겼습니다. 그 탭에서 조치를 바꾸면 오류 전체로 되돌아옵니다.':'오류 전체로 되돌렸습니다.',5000); } else renderFoot(); }; });
   renderFoot();
 }
 function renderFoot(){
   const acts=getActs(), cnt={none:0,checking:0,fixed:0,nofix:0};
   S.issues.forEach(i=>cnt[(acts[i.id]||{}).status||'none']++);
-  const done=cnt.fixed+cnt.nofix, n=S.issues.length;
+  const done=cnt.fixed+cnt.nofix, n=S.issues.length, kn=$('#kNofix');
+  if(kn){ kn.hidden=!cnt.nofix; kn.textContent=`이 중 수정불요 ${cnt.nofix}`; }
   $('#tfoot').innerHTML = `<b style="color:var(--text)">조치 현황</b>
     <span class="pill p-gray">미조치 ${cnt.none}</span><span class="pill p-blue">확인중 ${cnt.checking}</span><span class="pill p-ok">수정완료 ${cnt.fixed}</span><span class="pill p-gray">수정불요 ${cnt.nofix}</span>
     <span style="margin-left:auto">조치 완료율 <b style="color:var(--text)">${n?Math.round(done/n*100):0}%</b> · 표시 ${S.visible?S.visible.length:0}행</span>`;
@@ -1535,7 +1544,7 @@ function openModal(i, issueId){
   M.i=i; M.issueId = issueId || (r.is&&r.is.id) || null;
   renderModal(); $('#modal').classList.add('on'); document.body.style.overflow='hidden';
 }
-function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTable(); }
+function closeModal(){ $('#modal').classList.remove('on'); document.body.style.overflow=''; renderTabs(); renderTable(); }
 function renderLines(rec, marks){
   if(!rec) return '<div class="missing">이 문서에서 해당 세부사업을 찾지 못했습니다.</div>';
   if(!rec.lines) return `<div class="missing">이 이력은 비교문을 저장하기 전에 만들어졌습니다.<br>아래 PDF를 첫 화면에 올려 다시 검증하면 비교문이 채워집니다.<br><br><b>명세서</b> ${esc(S.meta.specName||'-')}<br><b>설명서</b> ${esc(S.meta.descName||'-')}</div>`;
