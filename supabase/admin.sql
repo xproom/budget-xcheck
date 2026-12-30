@@ -42,8 +42,8 @@ begin
   if not public.is_admin() then
     raise exception '관리자만 사용할 수 있습니다' using errcode = '42501';
   end if;
-  if p_role not in ('member', 'admin') then
-    raise exception '역할은 담당자(member) 또는 관리자(admin)만 가능합니다';
+  if p_role not in ('member', 'admin', 'demo') then
+    raise exception '역할은 담당자(member)·관리자(admin)·체험(demo)만 가능합니다';
   end if;
   if coalesce(btrim(p_name), '') = '' then
     raise exception '이름을 입력해 주세요';

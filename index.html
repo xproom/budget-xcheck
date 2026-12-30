@@ -871,7 +871,7 @@ const charts = {};
 const Store = {
   sb:null, user:null, member:null, key:'sample', cache:{}, channel:null, ready:false,
   get configured(){ return !!this.sb; },
-  get shared(){ return !!(this.sb && this.user && this.member && this.key!=='sample'); },
+  get shared(){ return !!(this.sb && this.user && this.member && !isDemo() && this.key!=='sample'); },
   init(){
     const c=window.SB_CONFIG||{};
     if(c.url && c.anonKey && window.supabase && window.supabase.createClient){
@@ -995,6 +995,7 @@ function renderAuth(){
   $('#authLabel').textContent = Store.user ? `${Store.member?Store.member.name:Store.user.email} · 로그아웃` : '담당자 로그인';
   let txt, color, tip;
   if(Store.shared){ txt='공유 모드 · 팀과 실시간 공유'; color='#10b981'; tip='조치 상태·메모가 Supabase에 저장되어 등록 담당자끼리 공유됩니다.'; }
+  else if(isDemo()){ txt='체험 모드 · 가상 데이터 · 저장 안 됨'; color='#8b5cf6'; tip='체험 계정은 가상 데이터만 볼 수 있고, 조치·메모는 이 브라우저에만 남습니다.'; }
   else if(Store.key==='sample'){ txt='샘플 · 이 브라우저에만 저장'; color='#94a3b8'; tip='샘플 데이터의 조치 메모는 공유되지 않습니다.'; }
   else if(!Store.configured){ txt='로컬 모드 · 이 브라우저에만 저장'; color='#94a3b8'; tip='config.js에 Supabase가 설정되지 않았습니다.'; }
   else if(!Store.user){ txt='로그인하면 팀과 공유됩니다'; color='#f59e0b'; tip='지금은 이 브라우저에만 저장됩니다.'; }
@@ -1016,6 +1017,8 @@ $('#loginForm').onsubmit=async e=>{
 };
 /* ---------- 관리자 모드 (DB 함수 admin_* 로만 동작, 권한은 DB가 다시 확인) ---------- */
 const isAdmin = () => !!(Store.user && Store.member && Store.member.role==='admin');
+/* 체험 계정: 가상 데이터만 보고, 아무것도 서버에 저장하지 않음. 실제 차단은 DB의 is_member()가 맡음 (supabase/demo.sql) */
+const isDemo = () => !!(Store.user && Store.member && Store.member.role==='demo');
 const ADM = {tab:'users', users:[], runs:[], busy:false, armed:null};
 const fmtDT = t => t ? new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '-';
 function sbErr(e){ const m=(e&&e.message)||String(e); return /42501|관리자만/.test(m+(e&&e.code)) ? '관리자 권한이 없습니다.' : m; }
@@ -1065,14 +1068,14 @@ function admRender(){
   }
   const url=authUsersUrl(), unreg=ADM.users.filter(u=>!u.role).length;
   box.innerHTML = `<div class="adm-note"><b>새 담당자 추가:</b> 먼저 ${url?`<a href="${url}" target="_blank" rel="noopener">Supabase → Authentication → Users</a>`:'Supabase → Authentication → Users'}에서 <b>Add user</b>로 계정(이메일·임시 비밀번호)을 만든 뒤, 이 화면을 새로 고쳐 이름·부서를 넣고 <b>등록</b>하세요.<br>
-    · <b>담당자</b>: 조치 상태·메모 공유 &nbsp;· <b>관리자</b>: 담당자 관리까지 가능 &nbsp;· <b>해제</b>: 계정은 남고 공유 권한만 없어집니다.${unreg?` &nbsp;<span class="badge b-warn">미등록 계정 ${unreg}개</span>`:''}</div>
+    · <b>체험</b>: 가상 데이터만 보기, 저장 안 됨 &nbsp;· <b>담당자</b>: 조치 상태·메모 공유 &nbsp;· <b>관리자</b>: 담당자 관리까지 가능 &nbsp;· <b>해제</b>: 계정은 남고 공유 권한만 없어집니다.${unreg?` &nbsp;<span class="badge b-warn">미등록 계정 ${unreg}개</span>`:''}</div>
   <table class="grid"><thead><tr><th>계정</th><th style="width:150px">이름</th><th style="width:190px">부서</th><th style="width:110px">역할</th><th style="width:170px"></th></tr></thead><tbody>${
     ADM.users.map((u,i)=>{ const me=Store.user&&u.user_id===Store.user.id, reg=!!u.role;
       return `<tr class="${reg?'':'unreg'}" data-i="${i}"><td><div class="em">${esc(u.email)} ${me?'<span class="badge b-ok">나</span>':''}${reg?'':'<span class="badge b-warn">미등록</span>'}${u.confirmed?'':' <span class="badge b-skip">메일 미인증</span>'}</div>
         <div class="sub">가입 ${fmtDT(u.created_at)} · 최근 로그인 ${fmtDT(u.last_sign_in_at)}</div></td>
         <td><input class="a-name" maxlength="40" value="${esc(u.name||'')}" placeholder="이름"></td>
         <td><input class="a-dept" maxlength="60" value="${esc(u.dept||'')}" placeholder="예: 디지털미래교육과"></td>
-        <td><select class="a-role" ${me?'disabled title="자기 자신의 관리자 권한은 바꿀 수 없습니다"':''}><option value="member" ${u.role!=='admin'?'selected':''}>담당자</option><option value="admin" ${u.role==='admin'?'selected':''}>관리자</option></select></td>
+        <td><select class="a-role" ${me?'disabled title="자기 자신의 관리자 권한은 바꿀 수 없습니다"':''}><option value="demo" ${u.role==='demo'?'selected':''}>체험</option><option value="member" ${u.role!=='admin'&&u.role!=='demo'?'selected':''}>담당자</option><option value="admin" ${u.role==='admin'?'selected':''}>관리자</option></select></td>
         <td><div class="acts"><button class="btn btn-primary btn-sm a-save">${reg?'저장':'등록'}</button>${reg&&!me?`<button class="btn btn-danger btn-sm a-del">${ADM.armed===u.user_id?'정말 해제?':'해제'}</button>`:''}</div></td></tr>`; }).join('')
   }</tbody></table>`;
 }
@@ -1197,7 +1200,7 @@ $('#admBody').addEventListener('click', async e=>{
   btn.disabled=true;
   const {error}=await Store.sb.rpc('admin_set_member',{p_user_id:u.user_id, p_name:name, p_dept:dept, p_role:role});
   if(error){ btn.disabled=false; toast('저장하지 못했습니다: '+sbErr(error),6000); return; }
-  toast(`${name} (${role==='admin'?'관리자':'담당자'}) ${u.role?'정보를 저장했습니다.':'담당자로 등록했습니다.'}`);
+  toast(`${name} (${role==='admin'?'관리자':role==='demo'?'체험':'담당자'}) ${u.role?'정보를 저장했습니다.':'계정으로 등록했습니다.'}`);
   if(Store.user && u.user_id===Store.user.id){ Store.member={...Store.member, name, dept, role}; renderAuth(); }
   admLoad();
 });
@@ -1268,7 +1271,7 @@ function applyResult(items, meta){
   S.filter='err'; S.q=''; S.grp='all'; $('#q').value='';
   $('#datasetLabel').textContent = meta.label;
   const w=$('#docWarn'); w.hidden=!meta.warn; w.title=meta.warn||''; w.querySelector('span:last-child').textContent=meta.warn||'';
-  $('#sampleLinks').hidden = !!meta.fromRun; // 이력으로 만든 샘플은 저장소의 원문 PDF 4개와 다른 자료라 링크를 감춤
+  $('#sampleLinks').hidden = !!meta.fromRun || isDemo(); // 이력으로 만든 샘플은 저장소의 원문 PDF 4개와 다른 자료라 링크를 감춤
   renderAll();
   Store.open(meta.key).then(()=>Store.saveRun());
   return {specs:meta.specCount, descs:meta.descCount, items:items.length, issues:S.issues.length};
@@ -1279,6 +1282,7 @@ const SAMPLE_BUCKET='samples', SAMPLE_OBJ={result:'sample-result.json', spec:['s
 let sampleSigned=null;
 /* 비공개 저장소의 샘플 파일 주소를 6시간짜리 서명 주소로 받음 (등록 담당자만 가능) */
 async function sampleUrls(){
+  if(isDemo()) throw new Error('체험 계정은 샘플 원문을 볼 수 없습니다');
   if(sampleSigned && sampleSigned.until>Date.now()) return sampleSigned;
   if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
   const paths=[SAMPLE_OBJ.result, ...SAMPLE_OBJ.spec, ...SAMPLE_OBJ.desc];
@@ -1297,6 +1301,7 @@ const SAMPLE_RUN={
   user :'59f919ac3acfbf68021ebc5b73996289-460cb243db85d68724ead8e3b5bf862e',  // 디지털미래교육과 (2026-12-09 21:41, 오류 4건)
   admin:'7fd28bfb163a85e28863289c83944d9e-460cb243db85d68724ead8e3b5bf862e'}; // 2027년도 본예산 전체 (2026-12-24)
 async function loadSample(){
+  if(isDemo()) return loadMockSample();
   if(Store.sb && Store.member){
     try{ return await openRun(SAMPLE_RUN[isAdmin()?'admin':'user'], true); }
     catch(e){ console.warn('이력 샘플을 불러오지 못해 저장소의 샘플 결과로 표시합니다', e);
@@ -1328,6 +1333,7 @@ async function loadSampleFile(){
 /* 검증 이력(runs·issues 표)을 대시보드로 다시 띄움. 오류가 난 사업은 저장해 둔 원문 텍스트(run_texts 표)로 비교문까지 보이고,
    조치 상태·메모는 같은 데이터(dataset_hash)로 이어서 공유됨 */
 async function openRun(hash, asSample){
+  if(isDemo()) throw new Error('체험 계정은 검증 이력을 볼 수 없습니다');
   if(!Store.sb || !Store.member) throw new Error('담당자 로그인이 필요합니다');
   loading(true,asSample?'샘플 데이터 불러오는 중…':'검증 이력 불러오는 중…');
   try{

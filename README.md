@@ -15,6 +15,7 @@
 | `supabase/admin.sql` | 관리자 모드용 함수 (담당자 등록·역할 변경·해제) |
 | `supabase/samples.sql` | 샘플 원문 비공개 저장소 (담당자만 읽기, 관리자만 올리기) |
 | `supabase/history.sql` | 검증 이력을 대시보드에서 다시 열기 위한 요약 항목(정상·제외 건수, 정책사업, 쪽 표시) |
+| `supabase/demo.sql` | 이미 쓰던 DB에 체험 권한 추가 (가상 데이터만 보기, 저장·원문·이력 차단) |
 | `supabase/run_texts.sql` | 검증 이력에서 비교문을 보기 위한 오류 사업의 원문 텍스트 표 (담당자만 읽고 쓰기) |
 
 ## Supabase 연결

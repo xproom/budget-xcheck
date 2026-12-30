@@ -14,17 +14,17 @@ create table if not exists public.members (
   user_id    uuid primary key references auth.users(id) on delete cascade,
   name       text not null,
   dept       text,
-  role       text not null default 'member' check (role in ('member','admin')),
+  role       text not null default 'member' check (role in ('member','admin','demo')),
   created_at timestamptz not null default now()
 );
 
--- 현재 로그인한 사람이 등록 담당자인지 (RLS 정책에서 사용)
+-- 현재 로그인한 사람이 등록 담당자인지 (RLS 정책에서 사용). 체험(demo) 계정은 담당자로 보지 않음
 create or replace function public.is_member()
 returns boolean
 language sql stable security definer
 set search_path = public
 as $$
-  select exists (select 1 from public.members where user_id = auth.uid());
+  select exists (select 1 from public.members where user_id = auth.uid() and role in ('member', 'admin'));
 $$;
 revoke all on function public.is_member() from public;
 grant execute on function public.is_member() to authenticated;
@@ -79,7 +79,8 @@ alter table public.issues  enable row level security;
 alter table public.actions enable row level security;
 
 drop policy if exists members_select on public.members;
-create policy members_select on public.members for select to authenticated using (public.is_member());
+create policy members_select on public.members for select to authenticated
+  using (public.is_member() or user_id = auth.uid());   -- 체험 계정은 자기 등록 정보만
 
 drop policy if exists runs_select on public.runs;
 drop policy if exists runs_insert on public.runs;
